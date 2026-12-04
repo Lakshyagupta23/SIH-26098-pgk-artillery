@@ -25,9 +25,10 @@ async def sensitivity_contribution(params: SimulationConfig):
     """
     def _run_budget():
         results = {}
+        factor_runs = min(max(getattr(params, "runs", 80), 20), 80)
         
         # Helper to run a simulation with specific uncertainty
-        def run_sim(config_overrides: dict[str, Any], runs=500):
+        def run_sim(config_overrides: dict[str, Any], runs=factor_runs):
             engine = BallisticsEngine()
             # Base config
             engine.isPGKEnabled = params.is_pgk_enabled

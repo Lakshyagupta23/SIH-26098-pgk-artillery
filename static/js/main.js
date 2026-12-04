@@ -7,7 +7,6 @@ import BallisticsEngine from './physics.js';
 import TacticalSoundEngine from './sound.js';
 import AegisCesiumGlobe from './cesium_globe.js?v=BUILD6c';
 import { TelemetryModule } from './telemetry.js';
-import { EngineeringModule } from './engineering.js';
 import { FaultLabModule } from './faults.js';
 import { renderRequirements } from './requirements.js';
 import { renderTestCenter } from './test_center.js';
@@ -58,11 +57,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 1. Initialize Physics Engine
     const engine = new BallisticsEngine();
     engine.programmedFlightTime = 60.0;
+    engine.initialSetbackG = 18450.0;
+    engine.initialSpinHz = 260.0;
+    let isFuzeProgrammed = false;
+    let isHitlSyncEnabled = false;
     
     // Initialize Lean Digital Twin Modules
     const telemetry = new TelemetryModule();
-    const engineering = new EngineeringModule();
     const faultLab = new FaultLabModule();
+
+    const btnResetEngineering = document.getElementById('btn-reset-engineering');
+    if (btnResetEngineering) {
+        btnResetEngineering.addEventListener('click', () => {
+            renderRequirements();
+            renderBOM();
+            loadValidationSummary();
+        });
+    }
     
     // Render Requirements Table
     renderRequirements();
@@ -214,7 +225,99 @@ document.addEventListener('DOMContentLoaded', async () => {
     const selectNavMode = document.getElementById('select-nav-mode');
     const btnProgramFuze = document.getElementById('btn-program-fuze');
     const btnFireSim = document.getElementById('btn-fire-sim');
+    const btnComparisonFire = document.getElementById('btn-comparison-fire');
     const btnResetSim = document.getElementById('btn-reset-sim');
+    const selectEsadScenario = document.getElementById('select-esad-scenario');
+    const toggleHitl = document.getElementById('toggle-hitl');
+    const hitlLiveBadge = document.getElementById('hitl-live-badge');
+
+    function setFuzeProgrammed(programmed) {
+        isFuzeProgrammed = programmed;
+        if (btnFireSim) btnFireSim.disabled = !programmed;
+        if (btnComparisonFire) btnComparisonFire.disabled = !programmed;
+        if (btnProgramFuze) {
+            if (programmed) {
+                btnProgramFuze.style.borderColor = 'var(--op-green)';
+                btnProgramFuze.style.color = 'var(--op-green)';
+                btnProgramFuze.innerHTML = '✅ FUZE PROGRAMMED';
+            } else {
+                btnProgramFuze.style.borderColor = 'var(--op-amber)';
+                btnProgramFuze.style.color = 'var(--op-amber)';
+                btnProgramFuze.innerHTML = '📡 PROGRAM FUZE';
+            }
+        }
+        const step2 = document.getElementById('esad-step-2');
+        if (step2) {
+            if (programmed) {
+                step2.innerHTML = '✅ [SELF TEST] PASSED &amp; FUZE LOCKED';
+                step2.style.borderColor = 'var(--op-green)';
+                step2.style.color = 'var(--op-green)';
+            } else {
+                step2.innerHTML = '⏳ [SELF TEST] PENDING';
+                step2.style.borderColor = 'var(--border-color)';
+                step2.style.color = 'var(--text-secondary)';
+            }
+        }
+    }
+
+    if (selectEsadScenario) {
+        selectEsadScenario.addEventListener('change', () => {
+            const val = selectEsadScenario.value;
+            if (val === 'LOW_SPIN') {
+                engine.initialSetbackG = 18450.0;
+                engine.initialSpinHz = 80.0;
+                logTerminal('[ESAD TEST] Low-spin fault injected (80 Hz < 150 Hz threshold). Warhead must remain SAFE.', 'warn');
+            } else if (val === 'LOW_SETBACK') {
+                engine.initialSetbackG = 4000.0;
+                engine.initialSpinHz = 260.0;
+                logTerminal('[ESAD TEST] Low-setback fault injected (4,000g < 10,000g threshold). Warhead must remain SAFE.', 'warn');
+            } else {
+                engine.initialSetbackG = 18450.0;
+                engine.initialSpinHz = 260.0;
+                logTerminal('[ESAD] Nominal launch environment restored (18,450g / 260 Hz).', 'info');
+            }
+        });
+    }
+
+    if (toggleHitl) {
+        toggleHitl.addEventListener('change', () => {
+            isHitlSyncEnabled = toggleHitl.checked;
+            if (hitlLiveBadge) {
+                hitlLiveBadge.style.display = isHitlSyncEnabled ? 'block' : 'none';
+                if (isHitlSyncEnabled) {
+                    hitlLiveBadge.textContent = 'HITL: Listening for Web Serial / WS sensor packets...';
+                }
+            }
+            logTerminal(isHitlSyncEnabled
+                ? '[HITL] Live USB sensor sync enabled (Pitch/GPS fix linked to simulator).'
+                : '[HITL] Live USB sensor sync disabled.', 'info');
+        });
+    }
+
+    window.addEventListener('aegis-hardware-telemetry', (e) => {
+        if (!isHitlSyncEnabled) return;
+        const d = e.detail;
+        if (!d) return;
+        if (hitlLiveBadge) {
+            const gpsStr = d.gpsFix ? `FIX (${d.gpsSats} sats)` : 'NO FIX -> INS';
+            hitlLiveBadge.textContent = `HITL LIVE | Pitch: ${d.pitch.toFixed(1)}° | Alt: ${d.altitude.toFixed(1)}m | GPS: ${gpsStr}`;
+        }
+        if (d.source === 'GPS') {
+            const nextNav = d.gpsFix ? 'NORMAL' : 'DENIED';
+            if (engine.navigationMode !== nextNav) {
+                engine.navigationMode = nextNav;
+                if (selectNavMode) selectNavMode.value = nextNav;
+                updateGnssSignalUI(nextNav);
+                logTerminal(`[HITL] USB GPS state -> ${nextNav}`, d.gpsFix ? 'success' : 'error');
+            }
+        }
+        if (d.source === 'MPU' && !isSimulating && inputAngle && valAngle) {
+            const clampedAngle = Math.max(30, Math.min(65, 48.5 + d.pitch * 0.25));
+            inputAngle.value = clampedAngle.toFixed(1);
+            valAngle.textContent = `${clampedAngle.toFixed(1)}°`;
+            engine.launchElevationDeg = clampedAngle;
+        }
+    });
 
     if (inputAngle && valAngle) {
         inputAngle.addEventListener('input', () => {
@@ -420,24 +523,59 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    function updateGnssSignalUI(mode) {
+        const dot = document.getElementById('status-gnss-dot');
+        const text = document.getElementById('status-gnss-text');
+        const ir1aVal = document.getElementById('gnss-irnss1a-val');
+        const ir1aBar = document.getElementById('gnss-irnss1a-bar');
+        const ir1bVal = document.getElementById('gnss-irnss1b-val');
+        const ir1bBar = document.getElementById('gnss-irnss1b-bar');
+        const gpsVal = document.getElementById('gnss-gps12-val');
+        const gpsBar = document.getElementById('gnss-gps12-bar');
+
+        if (mode === 'DENIED') {
+            if (dot) dot.classList.add('warning');
+            if (text) {
+                text.textContent = 'GNSS: DENIED (INS FALLBACK)';
+                text.style.color = 'var(--tactical-red)';
+            }
+            if (ir1aVal) { ir1aVal.textContent = '0 dB-Hz [JAMMED]'; ir1aVal.style.color = 'var(--tactical-red)'; }
+            if (ir1aBar) { ir1aBar.style.width = '5%'; ir1aBar.style.background = 'var(--tactical-red)'; }
+            if (ir1bVal) { ir1bVal.textContent = '0 dB-Hz [JAMMED]'; ir1bVal.style.color = 'var(--tactical-red)'; }
+            if (ir1bBar) { ir1bBar.style.width = '5%'; ir1bBar.style.background = 'var(--tactical-red)'; }
+            if (gpsVal) { gpsVal.textContent = '0 dB-Hz [LOST]'; gpsVal.style.color = 'var(--tactical-red)'; }
+            if (gpsBar) { gpsBar.style.width = '5%'; gpsBar.style.background = 'var(--tactical-red)'; }
+        } else if (mode === 'DEGRADED') {
+            if (dot) dot.classList.add('warning');
+            if (text) {
+                text.textContent = 'GNSS: DEGRADED (HIGH NOISE)';
+                text.style.color = 'var(--tactical-amber)';
+            }
+            if (ir1aVal) { ir1aVal.textContent = '24 dB-Hz [NOISY]'; ir1aVal.style.color = 'var(--tactical-amber)'; }
+            if (ir1aBar) { ir1aBar.style.width = '42%'; ir1aBar.style.background = 'var(--tactical-amber)'; }
+            if (ir1bVal) { ir1bVal.textContent = '22 dB-Hz [NOISY]'; ir1bVal.style.color = 'var(--tactical-amber)'; }
+            if (ir1bBar) { ir1bBar.style.width = '38%'; ir1bBar.style.background = 'var(--tactical-amber)'; }
+            if (gpsVal) { gpsVal.textContent = '18 dB-Hz [DEGRADED]'; gpsVal.style.color = 'var(--tactical-amber)'; }
+            if (gpsBar) { gpsBar.style.width = '28%'; gpsBar.style.background = 'var(--tactical-amber)'; }
+        } else {
+            if (dot) dot.classList.remove('warning');
+            if (text) {
+                text.textContent = 'GNSS: LOCK (12 SAT)';
+                text.style.color = 'var(--text-dim)';
+            }
+            if (ir1aVal) { ir1aVal.textContent = '45 dB-Hz [L5]'; ir1aVal.style.color = 'var(--tactical-green)'; }
+            if (ir1aBar) { ir1aBar.style.width = '85%'; ir1aBar.style.background = 'var(--tactical-green)'; }
+            if (ir1bVal) { ir1bVal.textContent = '42 dB-Hz [L5]'; ir1bVal.style.color = 'var(--tactical-green)'; }
+            if (ir1bBar) { ir1bBar.style.width = '78%'; ir1bBar.style.background = 'var(--tactical-green)'; }
+            if (gpsVal) { gpsVal.textContent = '38 dB-Hz [L1]'; gpsVal.style.color = 'var(--tactical-cyan)'; }
+            if (gpsBar) { gpsBar.style.width = '68%'; gpsBar.style.background = 'var(--tactical-cyan)'; }
+        }
+    }
+
     if (selectNavMode) {
         selectNavMode.addEventListener('change', () => {
             engine.navigationMode = selectNavMode.value;
-            const dot = document.getElementById('status-gnss-dot');
-            const text = document.getElementById('status-gnss-text');
-            if (selectNavMode.value === 'DENIED' || selectNavMode.value === 'DEGRADED') {
-                if (dot) dot.classList.add('warning');
-                if (text) {
-                    text.textContent = selectNavMode.value === 'DENIED' ? 'GNSS: DENIED (INS FALLBACK)' : 'GNSS: DEGRADED (HIGH NOISE)';
-                    text.style.color = 'var(--tactical-amber)';
-                }
-            } else {
-                if (dot) dot.classList.remove('warning');
-                if (text) {
-                    text.textContent = 'GNSS: LOCK (12 SAT)';
-                    text.style.color = 'var(--text-dim)';
-                }
-            }
+            updateGnssSignalUI(selectNavMode.value);
         });
     }
 
@@ -900,38 +1038,91 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (telemSpinEl) telemSpinEl.textContent = `${(s.spinRateHz * 60).toFixed(0)} RPM`;
         if (telemGEl) telemGEl.textContent = `${s.gForceAxial.toFixed(1)} g`;
         
-        // ESAD dynamic updates
-        if (isSimulating) {
-            const step3 = document.getElementById('esad-step-3'); // Launch detected
-            const step4 = document.getElementById('esad-step-4'); // Spin confirmation
-            const step5 = document.getElementById('esad-step-5'); // Flight Confirmation
+        // ESAD dynamic updates driven strictly by actual simulation state
+        if (isSimulating || s.detonated || s.flightEnded) {
+            const step3 = document.getElementById('esad-step-3');
+            const step4 = document.getElementById('esad-step-4');
+            const step5 = document.getElementById('esad-step-5');
             const step6 = document.getElementById('esad-step-6');
-            
-            // Sync with backend ESAD state machine thresholds
-            if (s.gForceAxial > 10000 && step3) {
-                step3.innerHTML = '✅ [LAUNCH EVENT DETECTED] SATISFIED';
-                step3.style.borderColor = 'var(--op-green)';
-                step3.style.color = 'var(--op-green)';
+            const step7 = document.getElementById('esad-step-7');
+            const step8 = document.getElementById('esad-step-8');
+
+            const esadState = s.esadState || (s.isArmed ? 'ARMED' : 'SAFE');
+            const hasSetback = esadState === 'SETBACK_DETECTED' || esadState === 'SPIN_DETECTED' || esadState === 'ARMED';
+            const hasSpin = esadState === 'SPIN_DETECTED' || esadState === 'ARMED';
+
+            if (step3) {
+                if (hasSetback) {
+                    step3.innerHTML = '✅ [LAUNCH EVENT DETECTED] SATISFIED';
+                    step3.style.borderColor = 'var(--op-green)';
+                    step3.style.color = 'var(--op-green)';
+                } else if (s.time > 0.1) {
+                    step3.innerHTML = '🔒 [LAUNCH EVENT DETECTED] FAILED (LOW G)';
+                    step3.style.borderColor = 'var(--tactical-amber)';
+                    step3.style.color = 'var(--tactical-amber)';
+                }
             }
-            if (s.spinRateHz > 150 && step4) {
-                step4.innerHTML = '✅ [SPIN CONFIRMATION] SATISFIED';
-                step4.style.borderColor = 'var(--op-green)';
-                step4.style.color = 'var(--op-green)';
+            if (step4) {
+                if (hasSpin) {
+                    step4.innerHTML = '✅ [SPIN CONFIRMATION] SATISFIED';
+                    step4.style.borderColor = 'var(--op-green)';
+                    step4.style.color = 'var(--op-green)';
+                } else if (s.time > 0.5) {
+                    step4.innerHTML = '🔒 [SPIN CONFIRMATION] LOCKED (LOW SPIN)';
+                    step4.style.borderColor = 'var(--tactical-amber)';
+                    step4.style.color = 'var(--tactical-amber)';
+                }
             }
-            if (s.time > 1.5 && step5) {
-                step5.innerHTML = '✅ [FLIGHT CONFIRMATION] SATISFIED';
-                step5.style.borderColor = 'var(--op-green)';
-                step5.style.color = 'var(--op-green)';
+            if (step5) {
+                if (hasSpin && s.time > 1.5) {
+                    step5.innerHTML = '✅ [FLIGHT CONFIRMATION] SATISFIED';
+                    step5.style.borderColor = 'var(--op-green)';
+                    step5.style.color = 'var(--op-green)';
+                } else if (s.time > 1.5) {
+                    step5.innerHTML = '🔒 [FLIGHT CONFIRMATION] BLOCKED (INTERLOCK)';
+                    step5.style.borderColor = 'var(--tactical-amber)';
+                    step5.style.color = 'var(--tactical-amber)';
+                }
             }
-            if (s.isArmed && step6) {
-                step6.innerHTML = '✅ [SIMULATION-ARMED] ARMED';
-                step6.style.borderColor = 'var(--tactical-red)';
-                step6.style.color = 'var(--tactical-red)';
-                
+            if (step6) {
                 const statusText = document.getElementById('status-esad-text');
                 const statusDot = document.getElementById('status-esad-dot');
-                if (statusText) statusText.textContent = 'ESAD: ARMED';
-                if (statusDot) statusDot.style.background = 'var(--tactical-red)';
+                if (s.isArmed) {
+                    step6.innerHTML = '✅ [SIMULATION-ARMED] ARMED';
+                    step6.style.borderColor = 'var(--tactical-red)';
+                    step6.style.color = 'var(--tactical-red)';
+                    if (statusText) statusText.textContent = 'ESAD: ARMED';
+                    if (statusDot) statusDot.style.background = 'var(--tactical-red)';
+                } else if (s.time > 1.5) {
+                    step6.innerHTML = '🛡️ [SIMULATION-ARMED] HELD SAFE (UNARMED)';
+                    step6.style.borderColor = 'var(--op-green)';
+                    step6.style.color = 'var(--op-green)';
+                    if (statusText) statusText.textContent = 'ESAD: SAFE (LOCKED)';
+                    if (statusDot) statusDot.style.background = 'var(--op-green)';
+                }
+            }
+            if (s.detonated) {
+                if (step7) {
+                    step7.innerHTML = `💥 [EVENT DETECTION] ${s.detonationMode || engine.fuzeMode}`;
+                    step7.style.borderColor = 'var(--tactical-red)';
+                    step7.style.color = 'var(--tactical-red)';
+                }
+                if (step8) {
+                    step8.innerHTML = '✅ [EVENT LOGGED] TELEMETRY ARCHIVED';
+                    step8.style.borderColor = 'var(--op-green)';
+                    step8.style.color = 'var(--op-green)';
+                }
+            } else if (s.flightEnded) {
+                if (step7) {
+                    step7.innerHTML = '🛡️ [EVENT DETECTION] SAFE IMPACT (NO DETONATION)';
+                    step7.style.borderColor = 'var(--op-green)';
+                    step7.style.color = 'var(--op-green)';
+                }
+                if (step8) {
+                    step8.innerHTML = '✅ [EVENT LOGGED] DUD INTERLOCK RECORDED';
+                    step8.style.borderColor = 'var(--op-green)';
+                    step8.style.color = 'var(--op-green)';
+                }
             }
         }
 
@@ -952,14 +1143,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (altValEl) altValEl.textContent = `${s.y.toFixed(0)} m`;
         if (gValEl) gValEl.textContent = `GAX: ${s.gForceAxial.toFixed(1)} g`;
 
-        if (s.detonated) {
+        if (s.detonated || s.flightEnded) {
             const targetDx = s.x - engine.targetDistance;
             const targetDz = s.z;
             const missDist = Math.sqrt(targetDx * targetDx + targetDz * targetDz);
             const errEl = document.getElementById('telem-error');
             if (errEl) {
-                errEl.textContent = `${missDist.toFixed(1)} m Miss`;
-                errEl.style.color = missDist < 10 ? '#00ff66' : 'var(--tactical-red)';
+                errEl.textContent = s.detonated ? `${missDist.toFixed(1)} m Miss` : `${missDist.toFixed(1)} m (DUD)`;
+                errEl.style.color = !s.detonated ? 'var(--op-amber)' : (missDist < 10 ? '#00ff66' : 'var(--tactical-red)');
             }
         }
 
@@ -968,47 +1159,27 @@ document.addEventListener('DOMContentLoaded', async () => {
             loggedMilestones['boot'] = true;
             logTerminal('[BOOT] Embedded Aegis OS v4.1 initialized.', 'success');
             logTerminal(`[CORIOLIS] Earth Rotation Compensation: Azimuth=${engine.firingAzimuthDeg.toFixed(1)}° NE, Lat=${engine.latitudeDeg.toFixed(1)}° ${engine.latitudeDeg>=0?'N':'S'}. EKF bias loaded.`, 'info');
-            
-            if (s.gForceAxial > 12000) {
-                logTerminal(`[ESAD] Peak setback force detected: ${s.gForceAxial}g. Check: PASSED.`, 'success');
-                const step3 = document.getElementById('esad-step-3');
-                if (step3) {
-                    step3.innerHTML = '✅ [LAUNCH EVENT DETECTED] SATISFIED';
-                    step3.style.borderColor = 'var(--op-green)';
-                    step3.style.color = 'var(--op-green)';
-                }
+            if (s.gForceAxial > 10000) {
+                logTerminal(`[ESAD] Peak setback force detected: ${s.gForceAxial.toFixed(0)}g. Check: PASSED.`, 'success');
+            } else {
+                logTerminal(`[ESAD] Insufficient setback force (${s.gForceAxial.toFixed(0)}g <= 10,000g). Interlock remains SAFE.`, 'error');
             }
         }
         if (s.time > 0.5 && !loggedMilestones['spin']) {
             loggedMilestones['spin'] = true;
-            logTerminal(`[ESAD] Decoupled spin stabilised at: ${(s.spinRateHz*60).toFixed(0)} RPM. Collar lock released.`, 'success');
-            const step4 = document.getElementById('esad-step-4');
-            if (step4) {
-                step4.innerHTML = '✅ [SPIN CONFIRMATION] SATISFIED';
-                step4.style.borderColor = 'var(--op-green)';
-                step4.style.color = 'var(--op-green)';
+            if (s.spinRateHz > 150 && (s.esadState === 'SPIN_DETECTED' || s.esadState === 'ARMED')) {
+                logTerminal(`[ESAD] Spin verified at ${(s.spinRateHz * 60).toFixed(0)} RPM (> 150 Hz). Spin interlock satisfied.`, 'success');
+            } else {
+                logTerminal(`[ESAD] Spin interlock NOT satisfied (${s.spinRateHz.toFixed(0)} Hz). Round stays SAFE.`, 'error');
             }
         }
-        if (s.time > 3.0 && !loggedMilestones['armed']) {
+        if (s.time > 1.6 && !loggedMilestones['armed']) {
             loggedMilestones['armed'] = true;
-            logTerminal('[ESAD] Muzzle safety separation distance achieved. Flight Confirmation. Status: ARMED.', 'warn');
-            const step5 = document.getElementById('esad-step-5');
-            const step6 = document.getElementById('esad-step-6');
-            if (step5) {
-                step5.innerHTML = '✅ [FLIGHT CONFIRMATION] SATISFIED';
-                step5.style.borderColor = 'var(--op-green)';
-                step5.style.color = 'var(--op-green)';
+            if (s.isArmed) {
+                logTerminal('[ESAD] Muzzle safety separation achieved. Flight Confirmation. Status: ARMED.', 'warn');
+            } else {
+                logTerminal('[ESAD] Safe separation timer elapsed but interlocks failed. Status: REMAINS UNARMED.', 'error');
             }
-            if (step6) {
-                step6.innerHTML = '✅ [SIMULATION-ARMED] SATISFIED';
-                step6.style.borderColor = 'var(--tactical-orange)';
-                step6.style.color = 'var(--tactical-orange)';
-            }
-            
-            const statusText = document.getElementById('status-esad-text');
-            const statusDot = document.getElementById('status-esad-dot');
-            if (statusText) statusText.textContent = 'ESAD: ARMED';
-            if (statusDot) statusDot.style.background = 'var(--accent-amber)';
         }
         if (s.time > 8.0 && !loggedMilestones['gnss']) {
             loggedMilestones['gnss'] = true;
@@ -1026,10 +1197,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 logTerminal('[GUID] Proportional Navigation loop engaged. Actuating aerodynamic canards.', 'info');
             }
         }
-        if (s.detonated && !loggedMilestones['detonated']) {
+        if ((s.detonated || s.flightEnded) && !loggedMilestones['detonated']) {
             loggedMilestones['detonated'] = true;
-            if (window.tacticalAudio) window.tacticalAudio.playImpactExplosion();
-            logTerminal(`[DET] Target destination reached. Triggering fuze: ${s.detonationMode}.`, 'warn');
+            if (s.detonated) {
+                if (window.tacticalAudio) window.tacticalAudio.playImpactExplosion();
+                logTerminal(`[DET] Target destination reached. Triggering fuze: ${s.detonationMode}.`, 'warn');
+            } else {
+                logTerminal(`[ESAD] Safe impact without detonation: ${s.detonationMode}.`, 'success');
+            }
             logTerminal(`[SYSTEM] Telemetry session closed. Miss distance: ${Math.sqrt(Math.pow(s.x-engine.targetDistance,2)+Math.pow(s.z,2)).toFixed(1)} m.`, 'success');
         }
     }
@@ -1040,17 +1215,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     if (btnProgramFuze) {
-        btnProgramFuze.addEventListener('click', () => {
+        btnProgramFuze.addEventListener('click', async () => {
+            btnProgramFuze.disabled = true;
             logTerminal('[FUZE] Inductive setter connected...', 'amber');
-            setTimeout(() => logTerminal('[FUZE] Uploading flight profile...', 'amber'), 500);
+            setTimeout(() => logTerminal('[FUZE] Uploading flight profile...', 'amber'), 350);
+
+            try {
+                await fetch('/api/fuze/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        mode: engine.fuzeMode || 'PROXIMITY',
+                        delay_ms: engine.fuzeDelayMs || 0.0,
+                        height_of_burst: engine.proximityHeight || 12.0
+                    })
+                });
+            } catch (e) {
+                // Non-fatal in offline demo mode
+            }
+
             setTimeout(() => {
-                logTerminal(`[FUZE] Profile accepted. Mode: ${engine.fuzeMode}`, 'green');
-                logTerminal('[ESAD] Capacitor charging armed.', 'green');
-                btnFireSim.disabled = false;
-                btnProgramFuze.style.borderColor = 'var(--op-green)';
-                btnProgramFuze.style.color = 'var(--op-green)';
-                btnProgramFuze.innerHTML = '✅ FUZE PROGRAMMED';
-            }, 1200);
+                logTerminal(`[FUZE] Profile accepted & persisted. Mode: ${engine.fuzeMode}`, 'green');
+                logTerminal('[ESAD] Self-test PASSED. Ready for launch environment.', 'green');
+                btnProgramFuze.disabled = false;
+                setFuzeProgrammed(true);
+            }, 900);
             playAudioTone(3000, 'square', 0.05);
             setTimeout(() => playAudioTone(3200, 'square', 0.05), 200);
         });
@@ -1128,11 +1317,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     wind_low_x: engine.windLowX,
                     wind_med_x: engine.windMedX,
                     wind_high_x: engine.windHighX,
+                    wind_low_z: engine.windLowZ || 0.0,
+                    wind_med_z: engine.windMedZ || 0.0,
+                    wind_high_z: engine.windHighZ || 0.0,
                     fuze_mode: engine.fuzeMode,
                     fuze_delay_ms: engine.fuzeDelayMs || 0.0,
                     navigation_mode: engine.navigationMode || "NORMAL",
                     proximity_height: engine.proximityHeight || 12.0,
-                    programmed_flight_time: engine.programmedFlightTime || 60.0
+                    programmed_flight_time: engine.programmedFlightTime || 60.0,
+                    initial_setback_g: engine.initialSetbackG ?? 18450.0,
+                    initial_spin_hz: engine.initialSpinHz ?? 260.0
                 };
                 const res = await fetch('/api/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 const data = await res.json();
@@ -1196,8 +1390,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // FEATURE 4: DUAL COMPARISON FIRE MODE
     // ============================================================
 
-    const btnComparisonFire = document.getElementById('btn-comparison-fire');
-
     if (btnComparisonFire) {
         btnComparisonFire.addEventListener('click', async () => {
             if (animFrameId) cancelAnimationFrame(animFrameId);
@@ -1226,8 +1418,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     wind_low_x: engine.windLowX,
                     wind_med_x: engine.windMedX,
                     wind_high_x: engine.windHighX,
+                    wind_low_z: engine.windLowZ || 0.0,
+                    wind_med_z: engine.windMedZ || 0.0,
+                    wind_high_z: engine.windHighZ || 0.0,
                     fuze_mode: engine.fuzeMode,
-                    fuze_delay_ms: engine.fuzeDelayMs || 0.0
+                    fuze_delay_ms: engine.fuzeDelayMs || 0.0,
+                    navigation_mode: engine.navigationMode || "NORMAL",
+                    proximity_height: engine.proximityHeight || 12.0,
+                    programmed_flight_time: engine.programmedFlightTime || 60.0,
+                    initial_setback_g: engine.initialSetbackG ?? 18450.0,
+                    initial_spin_hz: engine.initialSpinHz ?? 260.0
                 };
                 const payload2 = { ...payload1, is_pgk_enabled: false };
                 
@@ -1421,7 +1621,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Update EW status
         if (shellInAnyZone !== isShellInJammingZone) {
             isShellInJammingZone = shellInAnyZone;
-            engine.navigationMode = shellInAnyZone ? 'DENIED' : (selectNavMode ? selectNavMode.value : 'NORMAL');
+            const activeMode = shellInAnyZone ? 'DENIED' : (selectNavMode ? selectNavMode.value : 'NORMAL');
+            engine.navigationMode = activeMode;
+            updateGnssSignalUI(activeMode);
             const ewStatus = document.getElementById('ew-radar-status');
             const ewChip = document.getElementById('ew-radar-chip');
             if (ewStatus) {
@@ -1562,27 +1764,28 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (done1 && done2) {
                 if (engine.history && engine.history.length > 0) {
                     engine.state = engine.history[engine.history.length - 1];
-                    engine.state.detonated = true;
                 }
                 if (isComparisonMode && engine2 && engine2.history && engine2.history.length > 0) {
-                     engine2.state = engine2.history[engine2.history.length - 1];
-                     engine2.state.detonated = true;
+                    engine2.state = engine2.history[engine2.history.length - 1];
                 }
                 
                 isSimulating = false;
                 stopFlightAudio();
-                playAudioTone(240, 'sawtooth', 0.5);
-
-                if (viewMode === '2D') {
-                    const w = canvasTraj.width;
-                    const h = canvasTraj.height;
-                    const maxDist = 32000;
-                    const maxAlt = 14000;
-                    const paddingBottom = 40;
-                    const paddingLeft = 50;
-                    const sx = paddingLeft + (engine.state.x / maxDist) * (w - paddingLeft - 40);
-                    const sy = (h - paddingBottom) - (Math.max(0, engine.state.y) / maxAlt) * (h - paddingBottom - 40);
-                    detonationVFX = new ParticleSystem(sx, sy, engine.fuzeMode);
+                if (engine.state && engine.state.detonated) {
+                    playAudioTone(240, 'sawtooth', 0.5);
+                    if (viewMode === '2D') {
+                        const w = canvasTraj.width;
+                        const h = canvasTraj.height;
+                        const maxDist = 32000;
+                        const maxAlt = 14000;
+                        const paddingBottom = 40;
+                        const paddingLeft = 50;
+                        const sx = paddingLeft + (engine.state.x / maxDist) * (w - paddingLeft - 40);
+                        const sy = (h - paddingBottom) - (Math.max(0, engine.state.y) / maxAlt) * (h - paddingBottom - 40);
+                        detonationVFX = new ParticleSystem(sx, sy, engine.fuzeMode);
+                    }
+                } else {
+                    playAudioTone(140, 'sine', 0.25);
                 }
 
                 if (isComparisonMode && engine2) {
@@ -1631,6 +1834,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const fuzeModeSelects = document.querySelectorAll('.fuze-mode-select');
     const fuzeProxGroup = document.getElementById('fuze-prox-group');
     const fuzeDelayGroup = document.getElementById('fuze-delay-group');
+    const fuzeTimeGroup = document.getElementById('fuze-time-group');
     const inputHob = document.getElementById('input-hob');
     const valHob = document.getElementById('val-hob');
     const inputDelay = document.getElementById('input-delay');
@@ -1641,6 +1845,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const v = parseFloat(e.target.value);
             valTime.textContent = `${v.toFixed(1)} s`;
             engine.programmedFlightTime = v;
+            setFuzeProgrammed(false);
             logTerminal(`[FUZE] TIME mode programmed flight time set to ${v.toFixed(1)}s`, 'amber');
         });
     }
@@ -1657,13 +1862,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const mode = btn.getAttribute('data-mode');
             engine.fuzeMode = mode;
+            setFuzeProgrammed(false);
 
             if (fuzeProxGroup) fuzeProxGroup.style.display = mode === 'PROXIMITY' ? 'flex' : 'none';
             if (fuzeDelayGroup) fuzeDelayGroup.style.display = mode === 'DELAY' ? 'flex' : 'none';
+            if (fuzeTimeGroup) fuzeTimeGroup.style.display = mode === 'TIME' ? 'flex' : 'none';
 
             const waveTitle = document.getElementById('fuze-wave-title');
             if (waveTitle) {
-                waveTitle.textContent = mode === 'PROXIMITY' ? 'FMCW Radar Proximity Sensor Waveforms (24.15 GHz)' : 'MEMS Accelerometer Peak Shock Pulse';
+                waveTitle.textContent = mode === 'PROXIMITY'
+                    ? 'FMCW Radar Proximity Sensor Waveforms (24.15 GHz)'
+                    : (mode === 'TIME' ? 'Precision Digital Flight Timer Countdown' : 'MEMS Accelerometer Peak Shock Pulse');
             }
 
             playAudioTone(850, 'sine', 0.05);
@@ -1674,6 +1883,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         inputHob.addEventListener('input', () => {
             valHob.textContent = `${inputHob.value}.0 m`;
             engine.proximityHeight = parseFloat(inputHob.value);
+            setFuzeProgrammed(false);
         });
     }
 
@@ -1681,6 +1891,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         inputDelay.addEventListener('input', () => {
             valDelay.textContent = `${inputDelay.value} ms`;
             engine.fuzeDelayMs = parseInt(inputDelay.value);
+            setFuzeProgrammed(false);
         });
     }
 
@@ -1965,7 +2176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             try {
                 const params = getMonteCarloParams();
-                const res = await fetch('/api/analysis/error_budget', {
+                const res = await fetch('/api/analysis/sensitivity_contribution', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(params)

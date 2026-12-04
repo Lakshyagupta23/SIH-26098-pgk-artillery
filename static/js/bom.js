@@ -4,21 +4,22 @@ export async function renderBOM() {
         const response = await fetch('/api/bom');
         if (response.ok) {
             const data = await response.json();
-            if (data.status === "success" && data.bom && data.bom.components) {
+            const rawItems = data.data || (data.bom && data.bom.components) || [];
+            if (data.status === "success" && rawItems.length > 0) {
                 // Map DB schema back to frontend expected structure
-                bomData = data.bom.components.map(c => ({
-                    component: c.component_id,
+                bomData = rawItems.map(c => ({
+                    component: c.name || c.component_id,
                     category: c.category,
                     part: c.representative_part,
-                    supplier: "Various", // Supplier not in DB currently
+                    supplier: c.supplier || "TBD",
                     qty: c.quantity,
                     unitCost: c.unit_cost,
                     mass: c.mass_g,
                     powerAvg: c.power_mw,
                     powerPeak: c.power_mw,
-                    source: c.status,
-                    confidence: "Med", // Defaulting as DB didn't have confidence everywhere
-                    alternative: "-"
+                    source: c.source || c.status || "DESIGN ESTIMATE",
+                    confidence: c.confidence || "MED",
+                    alternative: c.alternative || "-"
                 }));
             }
         }
@@ -58,6 +59,10 @@ export async function renderBOM() {
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
         
+        const confUpper = (item.confidence || '').toUpperCase();
+        const isHighConf = confUpper === 'HIGH';
+        const isMedConf = confUpper === 'MED' || confUpper === 'MEDIUM';
+
         tr.innerHTML = `
             <td style="padding: 0.75rem; color: #fff; white-space: nowrap;">${item.component}</td>
             <td style="padding: 0.75rem; color: var(--text-secondary); white-space: nowrap;">${item.category}</td>
@@ -69,8 +74,8 @@ export async function renderBOM() {
             <td style="padding: 0.75rem; white-space: nowrap;">${itemPowerAvg} / ${itemPowerPeak}</td>
             <td style="padding: 0.75rem; white-space: nowrap;">${item.source}</td>
             <td style="padding: 0.75rem; white-space: nowrap;">
-                <span style="background: ${item.confidence === 'High' ? 'rgba(16,185,129,0.2)' : (item.confidence === 'Med' ? 'rgba(245,158,11,0.2)' : 'rgba(239,68,68,0.2)')};
-                             color: ${item.confidence === 'High' ? 'var(--accent-emerald)' : (item.confidence === 'Med' ? 'var(--accent-orange)' : 'var(--accent-crimson)')};
+                <span style="background: ${isHighConf ? 'rgba(16,185,129,0.2)' : (isMedConf ? 'rgba(245,158,11,0.2)' : 'rgba(239,68,68,0.2)')};
+                             color: ${isHighConf ? 'var(--accent-emerald)' : (isMedConf ? 'var(--accent-orange)' : 'var(--accent-crimson)')};
                              padding: 2px 6px; border-radius: 4px; font-size: 0.7rem;">
                     ${item.confidence}
                 </span>

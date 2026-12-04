@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -70,9 +70,9 @@ def get_password_hash(password):
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.now(datetime.UTC) + expires_delta
+        expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(datetime.UTC) + timedelta(minutes=15)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
@@ -137,7 +137,10 @@ class RequireRole:
 def audit_log(db: Session, user_id: int | None, action: str, resource: str, details: str | None = None):
     log_entry = models.AuditLog(
         user_id=user_id,
+        actor=f"USER:{user_id}" if user_id is not None else "SYSTEM",
         action=action,
+        entity_type="AUTH",
+        entity_id=resource,
         resource=resource,
         details=details
     )

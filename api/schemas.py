@@ -44,6 +44,8 @@ class SimulationConfig(BaseModel):
     navigation_mode: Literal["NORMAL", "DEGRADED", "DENIED"] = "NORMAL"
     proximity_height: float = Field(default=12.0, ge=0.0)
     programmed_flight_time: float = Field(default=60.0, ge=0.0)
+    initial_setback_g: float = Field(default=18450.0, ge=0.0, le=30000.0)
+    initial_spin_hz: float = Field(default=260.0, ge=0.0, le=500.0)
     uncertainty: SimulationUncertaintyConfig = Field(default_factory=SimulationUncertaintyConfig)
     random_seed: int | None = Field(default=None, description="RNG seed for reproducibility. None = non-deterministic.")
 

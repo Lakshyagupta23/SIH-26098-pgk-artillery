@@ -203,7 +203,7 @@
                 </div>
                 <div class="status-pill">
                     <div class="dot-indicator" id="status-esad-dot"></div>
-                    <span id="status-esad-text">ESAD: ARMED</span>
+                    <span id="status-esad-text">ESAD: SAFE</span>
                 </div>
             </div>
             </div> <!-- End nav-top-row -->
@@ -348,6 +348,26 @@
                         </select>
                     </div>
 
+                    <div class="control-group" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">
+                        <div class="control-label" style="font-size: 0.75rem; font-weight: 700;">
+                            <span>ESAD Launch Environment</span>
+                        </div>
+                        <select id="select-esad-scenario" style="width: 100%; background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-steel); padding: 0.25rem; border-radius: 4px; font-family: var(--font-mono); font-size: 0.8rem; margin-top: 0.25rem;">
+                            <option value="NOMINAL">NOMINAL (18,450g Setback / 260 Hz Spin)</option>
+                            <option value="LOW_SPIN">FAULT TEST: Low Spin (80 Hz - Stays SAFE)</option>
+                            <option value="LOW_SETBACK">FAULT TEST: Low Setback (4,000g - Stays SAFE)</option>
+                        </select>
+                    </div>
+
+                    <label class="toggle-switch">
+                        <span style="font-size: 0.85rem; font-weight: 500;">Live USB Sensor HITL Sync</span>
+                        <input type="checkbox" id="toggle-hitl">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <div id="hitl-live-badge" style="display: none; font-size: 0.7rem; font-family: var(--font-mono); color: var(--accent-cyan); padding: 0.3rem 0.5rem; margin-bottom: 0.4rem; background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.25); border-radius: 4px;">
+                        HITL: Waiting for USB Serial telemetry...
+                    </div>
+
                     <button class="btn btn-primary" id="btn-program-fuze" style="margin-top: 0.5rem; width: 100%; border-color: var(--op-amber); color: var(--op-amber);">
                         📡 PROGRAM FUZE
                     </button>
@@ -363,7 +383,7 @@
                             📥 CSV
                         </button>
                     </div>
-                    <button class="btn" id="btn-comparison-fire" style="margin-top: 0.5rem; width: 100%; border-color: var(--tactical-orange); color: var(--tactical-orange); font-size: 0.72rem;">
+                    <button class="btn" id="btn-comparison-fire" style="margin-top: 0.5rem; width: 100%; border-color: var(--tactical-orange); color: var(--tactical-orange); font-size: 0.72rem;" disabled>
                         ⚡ DUAL FIRE: PGK vs UNGUIDED COMPARISON
                     </button>
 
@@ -529,26 +549,26 @@
                     <div style="background: #040509; border: 1px solid var(--border-steel); border-radius: var(--radius-sharp); padding: 0.5rem; font-family: var(--font-mono); font-size: 0.7rem; display: flex; flex-direction: column; gap: 0.4rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span>IRNSS-1A (NavIC)</span>
-                            <span style="color: var(--tactical-green);">45 dB-Hz [L5]</span>
+                            <span id="gnss-irnss1a-val" style="color: var(--tactical-green);">45 dB-Hz [L5]</span>
                         </div>
                         <div style="width: 100%; height: 3px; background: rgba(255,255,255,0.05);">
-                            <div style="width: 85%; height: 100%; background: var(--tactical-green);"></div>
+                            <div id="gnss-irnss1a-bar" style="width: 85%; height: 100%; background: var(--tactical-green); transition: width 0.3s, background 0.3s;"></div>
                         </div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span>IRNSS-1B (NavIC)</span>
-                            <span style="color: var(--tactical-green);">42 dB-Hz [L5]</span>
+                            <span id="gnss-irnss1b-val" style="color: var(--tactical-green);">42 dB-Hz [L5]</span>
                         </div>
                         <div style="width: 100%; height: 3px; background: rgba(255,255,255,0.05);">
-                            <div style="width: 78%; height: 100%; background: var(--tactical-green);"></div>
+                            <div id="gnss-irnss1b-bar" style="width: 78%; height: 100%; background: var(--tactical-green); transition: width 0.3s, background 0.3s;"></div>
                         </div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span>GPS-G12 (NAVSTAR)</span>
-                            <span style="color: var(--tactical-cyan);">38 dB-Hz [L1]</span>
+                            <span id="gnss-gps12-val" style="color: var(--tactical-cyan);">38 dB-Hz [L1]</span>
                         </div>
                         <div style="width: 100%; height: 3px; background: rgba(255,255,255,0.05);">
-                            <div style="width: 68%; height: 100%; background: var(--tactical-cyan);"></div>
+                            <div id="gnss-gps12-bar" style="width: 68%; height: 100%; background: var(--tactical-cyan); transition: width 0.3s, background 0.3s;"></div>
                         </div>
                     </div>
                 </div>
@@ -696,7 +716,7 @@
                         <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L5.6 15.11a2 2 0 01-1.077-1.077l-.48-2.387a6 6 0 01.517-3.86l.158-.318a6 6 0 00.517-3.86L3.847 4.195a2 2 0 01.547-1.022l1.9-1.9a2 2 0 011.022-.547l2.387.477a6 6 0 003.86-.517l.318-.158a6 6 0 013.86-.517l2.387.477a2 2 0 011.077 1.077l.48 2.387a6 6 0 01-.517 3.86l-.158.318a6 6 0 00-.517 3.86l.477 2.387a2 2 0 01-.547 1.022l-1.9 1.9z"/></svg>
                         Interactive 3D Model & 155mm PGK Assembly Inspector
                     </h2>
-                    <span style="font-size: 0.65rem; background: var(--op-cyan); color: #000; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: bold;">✅ COMPATIBLE WITH NATO STANAG 155MM FUZE-WELL</span>
+                    <span style="font-size: 0.65rem; background: var(--op-cyan); color: #000; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: bold;">STANAG 2921 2-INCH FUZE-WELL FORM FACTOR (VALIDATION PENDING)</span>
                 </div>
                 <p>Drag to rotate in 3D, scroll to zoom. Use the interactive controls to explode the PGK nose assembly, inspect internal MEMS IMU/Radar electronics, and test real-time 2-axis canard fin deflections.</p>
             </div>
@@ -769,19 +789,19 @@
                     <div class="panel-header"><h3 class="panel-title">Embedded Electronics Architecture</h3></div>
                     <div style="padding: 1rem; background: rgba(0,0,0,0.2); border-radius: 4px; display: flex; flex-direction: column; gap: 1rem;">
                         <div style="display: flex; gap: 1rem; justify-content: center;">
-                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">📡 SAASM GNSS</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">🧭 MEMS IMU</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-emerald); padding: 0.5rem; text-align: center; border-radius: 4px;">🎯 FMCW Radar</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">📡 NavIC / Multi-GNSS</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">🧭 6-Axis MEMS IMU</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-emerald); padding: 0.5rem; text-align: center; border-radius: 4px;">🎯 24 GHz FMCW Radar</div>
                         </div>
                         <div style="display: flex; justify-content: center; color: var(--text-dim);">▼ Data Bus (SPI / I2C) ▼</div>
-                        <div style="border: 2px solid var(--tactical-orange); padding: 1rem; text-align: center; border-radius: 4px; font-weight: bold;">🧠 Flight Control MCU (MIL-SPEC ARM Cortex-M7)</div>
+                        <div style="border: 2px solid var(--tactical-orange); padding: 1rem; text-align: center; border-radius: 4px; font-weight: bold;">🧠 Flight Control MCU (STM32H7 / TMS570 Class)</div>
                         <div style="display: flex; justify-content: center; color: var(--text-dim);">▼ PWM Control ▼</div>
                         <div style="display: flex; gap: 1rem; justify-content: center;">
-                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Pitch Canard Servo</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Yaw Canard Servo</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Pitch Canard Servos (2x)</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Yaw Canard Servos (2x)</div>
                         </div>
                         <div style="display: flex; justify-content: center; margin-top: 0.5rem;">
-                            <div style="border: 1px dashed var(--tactical-red); padding: 0.5rem 2rem; text-align: center; border-radius: 4px; color: var(--tactical-red);">🔋 Thermal Reserve Battery (1200V HV Capacitor)</div>
+                            <div style="border: 1px dashed var(--tactical-red); padding: 0.5rem 2rem; text-align: center; border-radius: 4px; color: var(--tactical-red);">🔋 Thermal Reserve Battery + Isolated ESAD Bridge</div>
                         </div>
                     </div>
                 </div>
@@ -790,9 +810,9 @@
                 <div class="panel-card" style="display: flex; flex-direction: column; gap: 1rem;">
                     <div>
                         <div class="panel-header" style="margin-bottom: 0.5rem;"><h3 class="panel-title">SWaP-C & Cost Summary</h3></div>
-                        <div style="font-size: 0.75rem; color: var(--text-secondary);">
-                            <span style="color: var(--op-cyan); font-weight: bold;">Target Unit Cost:</span> < $10,000 USD<br>
-                            <span style="color: var(--op-cyan); font-weight: bold;">Design Argument:</span> Uses fixed 2-axis mechanism + COTS-derived production sensors for mass manufacturability.<br>
+                        <div style="font-size: 0.75rem; color: var(--text-secondary); line-height: 1.6;">
+                            <span style="color: var(--op-cyan); font-weight: bold;">Cost Tiers (Design Estimates):</span> Benchtop PoC ~$45 USD | Concept Military BOM ~$4,495 USD | Volume Target &lt;$1,500 USD (~Rs. 83,000)<br>
+                            <span style="color: var(--op-cyan); font-weight: bold;">Actuation Architecture:</span> 4-fin 2-axis servo-actuated Canard Actuation Assembly (CAA) on a bearing-decoupled nose collar with COTS-derived sensors.<br>
                         </div>
                     </div>
                     <div>
@@ -1492,31 +1512,31 @@
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Drag Model</td>
-                                    <td style="padding: 0.75rem;">Mach-dependent $C_d$ coefficient using a simplified piece-wise linear approximation for supersonic transitions.</td>
+                                    <td style="padding: 0.75rem;">Mach-dependent $C_d$ using cubic Hermite smoothstep interpolation across transonic Mach 0.8-1.2 and exponential decay above Mach 1.2.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Wind Model</td>
-                                    <td style="padding: 0.75rem;">Vector wind components with optional discrete altitude shear bands.</td>
+                                    <td style="padding: 0.75rem;">Vector wind components with optional continuous linear altitude-band interpolation (0-4 km, 4-8 km, 8+ km).</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Navigation Model</td>
-                                    <td style="padding: 0.75rem;">Perfect state knowledge conceptually degraded by Gaussian noise in GNSS/INS modes.</td>
+                                    <td style="padding: 0.75rem;">Coupled EKF state estimator (X, Y, Z position + velocity) with barometric altitude constraint and GNSS noise/denial fallback to INS dead-reckoning.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Actuator Model</td>
-                                    <td style="padding: 0.75rem;">Instantaneous force application decoupled from projectile spin dynamics.</td>
+                                    <td style="padding: 0.75rem;">2-axis canard deflection (+/- 15 deg) with 60 deg/s slew-rate limiting and dynamic pressure ($q$) aerodynamic lift scaling.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Numerical Integration</td>
-                                    <td style="padding: 0.75rem;">4th-Order Runge-Kutta (RK4) integration with 0.04s timestep (25Hz).</td>
+                                    <td style="padding: 0.75rem;">4th-Order Runge-Kutta (RK4) integration (0.04s single-shot / 0.10s Monte Carlo).</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Sensor Noise</td>
-                                    <td style="padding: 0.75rem;">Modeled as white Gaussian noise across position components based on expected hardware specifications.</td>
+                                    <td style="padding: 0.75rem;">Modeled as Gaussian / Irwin-Hall stochastic perturbations across GNSS, INS drift, barometer, actuator slop, and timing jitter.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Control Model</td>
-                                    <td style="padding: 0.75rem;">Proportional-Derivative (PD) trajectory correction mimicking 2-axis canard actuation against the cross-track error.</td>
+                                    <td style="padding: 0.75rem;">True Proportional Navigation (TPN) guidance law ($a_{cmd} = N' V_c \dot{\lambda} + g_0 \cos\theta$) with gravity bias compensation.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Fuze-Event Model</td>

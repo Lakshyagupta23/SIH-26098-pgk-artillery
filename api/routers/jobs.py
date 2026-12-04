@@ -114,6 +114,8 @@ def create_job(params: MonteCarloParams, background_tasks: BackgroundTasks, db: 
             engine.navigationMode = p.navigation_mode
             engine.proximityHeight = p.proximity_height
             engine.programmedFlightTime = p.programmed_flight_time
+            engine.initialSetbackG = p.initial_setback_g
+            engine.initialSpinHz = p.initial_spin_hz
             
             u = p.uncertainty
             engine.isUncertaintyActive = u.is_active
@@ -529,6 +531,8 @@ def create_sensitivity_job(params: MonteCarloParams, background_tasks: Backgroun
             engine.navigationMode = p.navigation_mode
             engine.proximityHeight = p.proximity_height
             engine.programmedFlightTime = p.programmed_flight_time
+            engine.initialSetbackG = p.initial_setback_g
+            engine.initialSpinHz = p.initial_spin_hz
             
             u = p.uncertainty
             engine.isUncertaintyActive = u.is_active

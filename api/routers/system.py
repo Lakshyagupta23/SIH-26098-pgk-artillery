@@ -43,7 +43,8 @@ async def get_audit_logs(db: Session = Depends(get_db)):
                 "actor": log.actor,
                 "action": log.action,
                 "entity_type": log.entity_type,
-                "entity_id": log.entity_id,
+                "entity_id": log.entity_id or log.resource,
+                "resource": log.resource,
                 "details": log.details
             } for log in logs
         ]
