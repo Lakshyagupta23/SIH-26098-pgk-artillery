@@ -28,6 +28,7 @@ def _run_single_mc_iteration(kwargs):
     
     # Configure base engine params
     engine.targetDistance = kwargs['targetDistance']
+    engine.targetAltitude = kwargs.get('targetAltitude', 0.0)
     engine.launchElevationDeg = kwargs['launchElevationDeg']
     engine.windSpeedX = kwargs['windSpeedX']
     engine.windSpeedZ = kwargs['windSpeedZ']
@@ -141,7 +142,7 @@ class BallisticsEngine:
         self.windHighZ = 10.0
 
         self.targetDistance = 24000
-        self.targetAltitude = 120
+        self.targetAltitude = 0.0
         self.launchElevationDeg = 48.5
 
         self.isPGKEnabled = True
@@ -149,14 +150,14 @@ class BallisticsEngine:
         
         # Uncertainty attributes (for Monte Carlo)
         self.isUncertaintyActive = False
-        self.uncWind = 0.0
-        self.uncAngle = 0.0
-        self.uncMuzzle = 0.0
-        self.uncGnss = 0.0
-        self.uncInsDrift = 0.0
-        self.uncSensor = 0.0
-        self.uncActuator = 0.0
-        self.uncTiming = 0.0
+        self.uncWind = 1.5
+        self.uncAngle = 0.1
+        self.uncMuzzle = 2.0
+        self.uncGnss = 4.0
+        self.uncInsDrift = 0.05
+        self.uncSensor = 0.5
+        self.uncActuator = 0.1
+        self.uncTiming = 2.0
         
         self.canardMaxDeflection = HARDWARE_CONFIG.actuator_max_deflection_deg
         self.navGain = HARDWARE_CONFIG.nav_gain
@@ -420,52 +421,52 @@ class BallisticsEngine:
 
         distanceToTarget = math.sqrt((self.targetDistance - s.x)**2 + (self.targetAltitude - s.y)**2 + (0 - s.z)**2)
 
-        if s.pgkActive and s.vy < 35.0 and s.y > 20:
-            
-            uncIns = getattr(self, 'uncInsDrift', 0.05) if getattr(self, 'isUncertaintyActive', True) else 0.0
-            uncGnss = getattr(self, 'uncGnss', 4.0) if getattr(self, 'isUncertaintyActive', True) else 0.0
-            uncBaro = getattr(self, 'uncSensor', 0.5) if getattr(self, 'isUncertaintyActive', True) else 0.0
-            
-            s.insDriftErrorX += uncIns * (random.random() - 0.5) * dt
-            s.insDriftErrorZ += uncIns * (random.random() - 0.5) * dt
-            
-            s.ekfVx = s.vx + s.insDriftErrorX
-            s.ekfVy = s.vy
-            s.ekfVz = s.vz + s.insDriftErrorZ
-            s.ekfStateX += s.ekfVx * dt
-            s.ekfStateY = getattr(s, 'ekfStateY', s.y) + s.ekfVy * dt
-            s.ekfStateZ += s.ekfVz * dt
-            s.ekfCov += 2.0 * dt
+        # --- EKF / INS State Estimation (runs continuously from launch t=0) ---
+        uncIns = getattr(self, 'uncInsDrift', 0.05) if getattr(self, 'isUncertaintyActive', True) else 0.0
+        uncGnss = getattr(self, 'uncGnss', 4.0) if getattr(self, 'isUncertaintyActive', True) else 0.0
+        uncBaro = getattr(self, 'uncSensor', 0.5) if getattr(self, 'isUncertaintyActive', True) else 0.0
 
-            # Barometric altitude constraint (active even during GNSS denial)
-            baroZ = s.y + (random.gauss(0, uncBaro) if uncBaro > 0 else 0.0)
-            s.ekfStateY = s.ekfStateY + 0.35 * (baroZ - s.ekfStateY)
-            
-            if getattr(self, 'navigationMode', 'NORMAL') != 'DENIED':
-                s.gnssLock = True
-                if getattr(self, 'navigationMode', 'NORMAL') == 'DEGRADED':
-                    uncGnss *= 5.0
-                    R = 50.0
-                else:
-                    R = 5.0
+        s.insDriftErrorX += uncIns * (random.random() - 0.5) * dt
+        s.insDriftErrorZ += uncIns * (random.random() - 0.5) * dt
 
-                # Approximate normal distribution using Irwin-Hall
-                gnssNoiseX = (random.random() + random.random() + random.random() - 1.5) * uncGnss
-                gnssNoiseZ = (random.random() + random.random() + random.random() - 1.5) * uncGnss
-                zX = s.x + gnssNoiseX
-                zZ = s.z + gnssNoiseZ
-                
-                K = s.ekfCov / (s.ekfCov + R)
-                
-                s.ekfStateX = s.ekfStateX + K * (zX - s.ekfStateX)
-                s.ekfStateZ = s.ekfStateZ + K * (zZ - s.ekfStateZ)
-                s.ekfCov = (1 - K) * s.ekfCov
-                
-                s.insDriftErrorX *= 0.95
-                s.insDriftErrorZ *= 0.95
+        s.ekfVx = s.vx + s.insDriftErrorX
+        s.ekfVy = s.vy
+        s.ekfVz = s.vz + s.insDriftErrorZ
+        s.ekfStateX += s.ekfVx * dt
+        s.ekfStateY = getattr(s, 'ekfStateY', s.y) + s.ekfVy * dt
+        s.ekfStateZ += s.ekfVz * dt
+        s.ekfCov += 2.0 * dt
+
+        # Barometric altitude constraint (active even during GNSS denial)
+        baroZ = s.y + (random.gauss(0, uncBaro) if uncBaro > 0 else 0.0)
+        s.ekfStateY = s.ekfStateY + 0.35 * (baroZ - s.ekfStateY)
+
+        if getattr(self, 'navigationMode', 'NORMAL') != 'DENIED':
+            s.gnssLock = True
+            if getattr(self, 'navigationMode', 'NORMAL') == 'DEGRADED':
+                uncGnss *= 5.0
+                R = 50.0
             else:
-                s.gnssLock = False
+                R = 5.0
 
+            # Approximate normal distribution using Irwin-Hall
+            gnssNoiseX = (random.random() + random.random() + random.random() - 1.5) * uncGnss
+            gnssNoiseZ = (random.random() + random.random() + random.random() - 1.5) * uncGnss
+            zX = s.x + gnssNoiseX
+            zZ = s.z + gnssNoiseZ
+
+            K = s.ekfCov / (s.ekfCov + R)
+
+            s.ekfStateX = s.ekfStateX + K * (zX - s.ekfStateX)
+            s.ekfStateZ = s.ekfStateZ + K * (zZ - s.ekfStateZ)
+            s.ekfCov = (1 - K) * s.ekfCov
+
+            s.insDriftErrorX *= 0.95
+            s.insDriftErrorZ *= 0.95
+        else:
+            s.gnssLock = False
+
+        if s.pgkActive and s.vy < 35.0 and s.y > 20:
             dx = self.targetDistance - s.ekfStateX
             dy = self.targetAltitude - s.ekfStateY
             dz = 0 - s.ekfStateZ
@@ -504,7 +505,9 @@ class BallisticsEngine:
             liftPitch = qDyn * canardArea * Cl_alpha * (canardP * math.pi / 180)
             liftYaw   = qDyn * canardArea * Cl_alpha * (canardYw * math.pi / 180)
 
-            aCanardY = (liftPitch / self.mass)
+            pitchRad = math.atan2(s.vy, s.vx)
+            aCanardX = -(liftPitch / self.mass) * math.sin(pitchRad)
+            aCanardY = (liftPitch / self.mass) * math.cos(pitchRad)
             aCanardZ = (liftYaw / self.mass)
 
             if abs(canardP) > 0.5 or abs(canardYw) > 0.5:
@@ -648,6 +651,7 @@ class BallisticsEngine:
         for i in range(numRounds):
             tasks.append({
                 'targetDistance': self.targetDistance,
+                'targetAltitude': self.targetAltitude,
                 'launchElevationDeg': self.launchElevationDeg,
                 'windSpeedX': self.windSpeedX,
                 'windSpeedZ': self.windSpeedZ,

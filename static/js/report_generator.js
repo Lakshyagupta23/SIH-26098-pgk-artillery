@@ -22,27 +22,34 @@ export async function generateAndPrintReport() {
         Fetching live data from database...
     </div>`;
 
-    const [latestJob, bomData, powerData, reqData, testData, versionData] = await Promise.all([
+    const [latestJob, bomData, powerData, reqData, testData, versionData, valSummary, hwConfig] = await Promise.all([
         _fetchJSON("/api/jobs/latest"),
         _fetchJSON("/api/bom"),
         _fetchJSON("/api/power"),
         _fetchJSON("/api/requirements"),
         _fetchJSON("/api/test-runs"),
         _fetchJSON("/api/version"),
+        _fetchJSON("/api/validation/summary"),
+        _fetchJSON("/api/config/hardware"),
     ]);
 
     const hasJob = latestJob && latestJob.status === "success";
     const mcCep50 = hasJob ? `${latestJob.cep_guided_50?.toFixed(1)} m (Simulated)` : "Not simulated";
-    const mcCep90 = hasJob ? `${latestJob.cep_guided_90?.toFixed(1)} m` : "—";
-    const unguidedCep50 = hasJob ? `${latestJob.cep_unguided_50?.toFixed(1)} m` : "—";
-    const unguidedCep90 = hasJob ? `${latestJob.cep_unguided_90?.toFixed(1)} m` : "—";
-    const mcRuns = hasJob ? latestJob.runs : "—";
-    const mcSeed = hasJob ? latestJob.random_seed : "—";
-    const mcHash = hasJob ? (latestJob.result_hash || "").slice(0, 16) : "—";
-    const mcJobId = hasJob ? latestJob.job_id : "—";
-    const physicsVer = hasJob ? latestJob.physics_version : "—";
+    const mcCep90 = hasJob ? `${latestJob.cep_guided_90?.toFixed(1)} m` : "-";
+    const unguidedCep50 = hasJob ? `${latestJob.cep_unguided_50?.toFixed(1)} m` : "-";
+    const unguidedCep90 = hasJob ? `${latestJob.cep_unguided_90?.toFixed(1)} m` : "-";
+    const mcRuns = hasJob ? latestJob.runs : "-";
+    const mcSeed = hasJob ? latestJob.random_seed : "-";
+    const mcHash = hasJob ? (latestJob.result_hash || "").slice(0, 16) : "-";
+    const mcJobId = hasJob ? latestJob.job_id : "-";
+    const physicsVer = hasJob ? latestJob.physics_version : "-";
     const mcTimestamp = hasJob && latestJob.completed_at
-        ? new Date(latestJob.completed_at).toLocaleString("en-IN") : "—";
+        ? new Date(latestJob.completed_at).toLocaleString("en-IN") : "-";
+    const valData = valSummary?.data || {};
+    const statusCounts = valData.status_counts || {};
+    const hwMaxDefl = hwConfig?.actuator_max_deflection_deg ?? 15.0;
+    const hwMaxSlew = hwConfig?.actuator_max_slew_rate_deg_s ?? 60.0;
+    const hwNavGain = hwConfig?.nav_gain ?? 4.0;
 
     const bomItems = (bomData?.data || []);
     const totalCost = bomItems.reduce((s, b) => s + (b.unit_cost * b.quantity), 0);
@@ -108,34 +115,39 @@ export async function generateAndPrintReport() {
         <h2>2. Proposed Architecture</h2>
         <p>The AEGIS-155 is a drop-in PGK and Multi-Mode Electronic Fuze. It threads into the standard NATO 2-inch fuze well. A Canard Actuation Assembly (CAA) deploys post-launch providing aerodynamic steering to correct trajectory in real-time.</p>
 
-        <h2>3. System Subsystems</h2>
+        <h2>3. System Subsystems (Conceptual Architecture)</h2>
         <ul>
-            <li><strong>GNSS Antenna:</strong> Multi-constellation patch antenna (GPS + NavIC).</li>
-            <li><strong>GEU:</strong> STM32H7/TMS570 MCU, tactical MEMS IMU, EKF logic.</li>
-            <li><strong>CAA:</strong> 4 independent canard fins, +/-15deg deflection, 60deg/s slew rate.</li>
-            <li><strong>FMCW Radar:</strong> 24 GHz-class FMCW (BGT24M representative part) for Height-of-Burst proximity sensing. 77 GHz-class noted as upgrade option for enhanced resolution.</li>
-            <li><strong>ESAD:</strong> Setback + spin dual-interlock safe-and-arm device.</li>
-            <li><strong>Multi-Mode Fuze:</strong> Proximity, PD, Time, Delay.</li>
-            <li><strong>Power:</strong> Setback-activated reserve thermal battery, ~90s flight.</li>
+            <li><strong>GNSS Antenna:</strong> Multi-constellation patch antenna (NavIC + GPS).</li>
+            <li><strong>GEU:</strong> STM32H7/TMS570-class MCU, tactical MEMS IMU, coupled EKF logic.</li>
+            <li><strong>CAA:</strong> 4 independent servo-actuated canard fins on a bearing-decoupled nose collar, +/-${hwMaxDefl} deg deflection, ${hwMaxSlew} deg/s slew rate.</li>
+            <li><strong>FMCW Radar:</strong> 24 GHz-class FMCW (BGT24M representative part) for Height-of-Burst proximity sensing.</li>
+            <li><strong>ESAD:</strong> Dual-environment setback (>10,000g) + spin (>150 Hz) + safe-separation (>1.5s) interlocks enforcing safe dud impact if unarmed.</li>
+            <li><strong>Multi-Mode Fuze:</strong> Proximity (HoB), Point Detonation (Impact), Delay (Penetration), and Time (Pre-programmed Flight Countdown).</li>
+            <li><strong>Power:</strong> Setback-activated thermal reserve battery (~90s flight design target; physical battery qualification pending).</li>
         </ul>
 
+        <div style="border:1px solid #d97706;background:#fffbeb;padding:10px;margin:12px 0;font-size:0.85rem;">
+            <strong>ENGINEERING HONESTY &amp; ESTIMATION DISCLAIMER:</strong> All trajectory and CEP numbers below are <strong>Software-in-the-Loop (SIL) simulation outputs</strong> computed from the 3-DOF RK4 physics model. All BOM costs (~$${totalCost?.toFixed(0)} USD concept military BOM; ~$45 USD benchtop PoC; &lt;$1,500 USD volume production target), masses, and power figures are <strong>preliminary design estimates</strong>, not vendor-quoted or physically procured prototype costs. Physical high-G shock, spin-rig, wind-tunnel, and live-fire validation remain pending.
+        </div>
+
         <h2>4. Navigation</h2>
-        <p>Tightly-coupled GNSS/INS hybrid with Extended Kalman Filter (EKF). 10 Hz GNSS + 1 kHz IMU. Graceful degradation to INS-only under GNSS denial.</p>
+        <p>Coupled EKF state estimator (X, Y, Z position + velocity) propagating IMU kinematics from launch (t=0) with barometric altitude constraint and GNSS measurement updates. Under GNSS denial, EKF isolates GNSS updates and falls back to baro-constrained INS dead-reckoning.</p>
 
         <h2>5. Control</h2>
-        <p>Proportional Navigation (PN) guidance law. Canards deflect to generate lateral acceleration via differential lift, correcting trajectory errors in 2D.</p>
+        <p>True Proportional Navigation (TPN, gain N=${hwNavGain}) with closed-form gravity bias compensation. Commanded lateral accelerations map through dynamic pressure (q), fin area (0.0095 m^2), and lift slope (3.8/rad) into velocity-normal pitch/yaw canard deflections clamped to +/-${hwMaxDefl} deg and slew-rate limited to ${hwMaxSlew} deg/s.</p>
     </div>
 
     <div class="page-break">
         <h2>6. Simulation Assumptions</h2>
         <ul>
-            <li>Projectile: 155mm M795 equivalent (43.5 kg, per SIMULATION_CONFIG). Atmosphere: US 1976 Standard. Drag: Mach-dependent Cd.</li>
-            <li>Coriolis: 3D cross-product acceleration. Wind Shear: 3-layer model (Low/Medium/High altitude).</li>
-            <li>Launch: 45deg elevation, ~800 m/s muzzle velocity. Range: 15,000m evaluation standard.</li>
+            <li>Projectile: 155mm M795 equivalent (43.5 kg, per SIMULATION_CONFIG). Atmosphere: US 1976 Standard. Drag: Mach-dependent Cd (cubic Hermite transonic spline).</li>
+            <li>Integration: 4th-Order Runge-Kutta (RK4) kinematics (0.04s single-shot / 0.10s Monte Carlo). Target ground plane: y = 0 m AGL.</li>
+            <li>Coriolis &amp; Magnus: 3D Earth-rotation Coriolis cross-product plus simplified spin-proportional Magnus cross-drift. Wind Shear: 3-layer linear interpolation.</li>
+            <li>ESAD &amp; Fuze Safety: Dual physical criteria (setback &gt;10,000g and spin &gt;150 Hz and t &gt;1.5s); unarmed rounds terminate as SAFE IMPACT (UNARMED DUD) without detonation.</li>
         </ul>
 
         <h2>7. Simulation Results</h2>
-        <p>The 3DOF reduced-order simulation indicates that, under the modeled assumptions and uncertainty scenarios, aerodynamic steering can reduce the simulated trajectory dispersion. Correction phase begins at apogee. These findings are bounded by the simulation model and do not constitute physical validation.</p>
+        <p>The 3-DOF RK4 reduced-order simulation demonstrates from fundamental flight dynamics that unguided 155mm rounds drift hundreds of meters under wind and Coriolis forces, while TPN canard steering reduces dispersion to single-digit/low-tens of meters in SIL. These findings are bounded by the mathematical model and do not constitute physical validation.</p>
 
         <h2>8. Monte Carlo Analysis</h2>
         <p>${mcRuns}-round Monte Carlo (Gaussian noise: launch velocity sigma=2m/s, angle sigma=0.1deg, GNSS sigma=4m, wind sigma=1.5m/s):</p>
@@ -154,7 +166,7 @@ export async function generateAndPrintReport() {
         <p>Dominant contributors: Navigation (GNSS noise + INS drift), Launch angle error, Wind estimation. GNSS quality is the primary CEP driver at nominal conditions.</p>
 
         <h2>10. Validation Status</h2>
-        <p>Current status: Software-in-the-Loop (SIL) <strong>[SIMULATED]</strong>. Flight dynamics modeled in software. Physical tests (high-G setback at 18,450g; spin at 260Hz) remain future milestones.</p>
+        <p>Current status: Software-in-the-Loop (SIL) <strong>[SIMULATED]</strong>. Requirements breakdown: <strong>${statusCounts["SIMULATED"] || 0} SIMULATED</strong>, <strong>${statusCounts["DESIGN ESTIMATE"] || 0} DESIGN ESTIMATE</strong>, <strong>${statusCounts["PENDING"] || 0} PENDING</strong>, <strong>${statusCounts["PASSED"] || 0} PHYSICALLY VALIDATED</strong> (out of ${valData.total_requirements || reqItems.length}). High-G setback (18,450g), spin rig (260 Hz), wind tunnel, and live fire remain future milestones.</p>
     </div>
 
     <div class="page-break">
@@ -190,7 +202,7 @@ export async function generateAndPrintReport() {
             <tr><td>Weight (BOM sum)</td><td>${(totalMass/1000)?.toFixed(2)} kg</td><td>DESIGN ESTIMATE</td></tr>
             <tr><td>Power Nominal</td><td>${(totalNominal/1000)?.toFixed(2)} W</td><td>DESIGN ESTIMATE</td></tr>
             <tr><td>Power Peak</td><td>${(totalPeak/1000)?.toFixed(2)} W</td><td>DESIGN ESTIMATE</td></tr>
-            <tr><td>BOM Cost (Concept Military)</td><td>$${totalCost?.toFixed(0)} USD (Target scale: &lt;$1,500)</td><td>DESIGN ESTIMATE</td></tr>
+            <tr><td>BOM Cost (Concept Military Est.)</td><td>$${totalCost?.toFixed(0)} USD (Benchtop PoC ~$45; Volume target &lt;$1,500)</td><td>DESIGN ESTIMATE (Unverified)</td></tr>
         </table>
     </div>
 
@@ -213,21 +225,19 @@ export async function generateAndPrintReport() {
     <div class="page-break">
         <h2>17. Limitations</h2>
         <ul>
-            <li>3DOF reduced-order model (not full 6DOF). Magnus effect and balloting not modelled.</li>
-            <li>Canard despin bearing mechanism is conceptual, no wind-tunnel validation.</li>
-            <li>High-G hardening of COTS components assumed but not physically tested.</li>
-            <li>All cost/mass values are DESIGN ESTIMATES, not measured on fabricated hardware.</li>
+            <li>3-DOF RK4 reduced-order point-mass model (not full 6-DOF rigid-body moments, nutation, or epicyclic swerve; 3D Coriolis and simplified Magnus drift are modeled).</li>
+            <li>Canard bearing decoupling and aerodynamic lift slope are conceptual; no wind-tunnel validation has been performed.</li>
+            <li>High-G hardening of COTS components is assumed conceptually and has not been physically tested.</li>
+            <li>All cost, mass, and power values are preliminary DESIGN ESTIMATES only, not actual researched procurement quotes or measured fabricated prototype costs.</li>
         </ul>
 
         <h2>18. Future Work</h2>
         <ul>
-            <li>Full 6DOF non-linear simulation with rigid-body dynamics and Magnus effect.</li>
-            <li>Dynamic 3D ellipsoid flight path visualization implemented with CesiumJS.</li>
-            <li>Wind-tunnel testing of Canard Actuation Assembly aerodynamics.</li>
+            <li>Full 6-DOF non-linear rigid-body simulation with aerodynamic moment tables and pitch/yaw damping.</li>
+            <li>Wind-tunnel testing of Canard Actuation Assembly aerodynamics and transonic stall margins.</li>
             <li>High-G shock testing: 18,450g setback at 1ms duration.</li>
-            <li>Spin validation at 260 Hz using spin rig.</li>
-            <li>Thermal validation per MIL-STD-810 Method 501/502.</li>
-            <li>Live-fire demonstration at a proving ground.</li>
+            <li>Spin validation at 260 Hz using spin rig and bearing collar thermal characterization.</li>
+            <li>Thermal validation per MIL-STD-810 Method 501/502 and physical live-fire demonstration.</li>
         </ul>
 
         <h2>19. Conclusion</h2>
@@ -238,5 +248,35 @@ export async function generateAndPrintReport() {
     </div>`;
 
     reportContainer.innerHTML = html;
-    setTimeout(() => { window.print(); }, 200);
+
+    const previewModal = document.getElementById("report-preview-modal");
+    const previewBody = document.getElementById("report-preview-body");
+    const btnPrintPdf = document.getElementById("btn-print-report-pdf");
+    const btnCloseModal = document.getElementById("btn-close-report-modal");
+
+    if (previewModal && previewBody) {
+        previewBody.innerHTML = html;
+        previewModal.classList.add("is-open");
+
+        if (btnPrintPdf && !btnPrintPdf.dataset.bound) {
+            btnPrintPdf.dataset.bound = "true";
+            btnPrintPdf.addEventListener("click", () => window.print());
+        }
+        if (btnCloseModal && !btnCloseModal.dataset.bound) {
+            btnCloseModal.dataset.bound = "true";
+            btnCloseModal.addEventListener("click", () => {
+                previewModal.classList.remove("is-open");
+            });
+        }
+        if (!previewModal.dataset.boundBackdrop) {
+            previewModal.dataset.boundBackdrop = "true";
+            previewModal.addEventListener("click", (e) => {
+                if (e.target === previewModal) {
+                    previewModal.classList.remove("is-open");
+                }
+            });
+        }
+    } else {
+        setTimeout(() => { window.print(); }, 200);
+    }
 }

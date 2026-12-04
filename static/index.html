@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=BUILD7">
 
     <!-- KaTeX for crisp mathematical equations rendering — LOCAL -->
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
@@ -1544,15 +1544,15 @@
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Simplifications</td>
-                                    <td style="padding: 0.75rem;">Point-mass kinematics; no 6-DOF moments, pitch/yaw damping, or rigid body rotational dynamics computed.</td>
+                                    <td style="padding: 0.75rem;">3-DOF point-mass kinematics; no 6-DOF rigid-body aerodynamic moment tensor, nutation, or pitch/yaw damping moments computed.</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
-                                    <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Unsupported Physics</td>
-                                    <td style="padding: 0.75rem;">Magnus effect, Coriolis force, Epicyclic swerve, and aerodynamic blanking of canards are excluded.</td>
+                                    <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Excluded Aerodynamics</td>
+                                    <td style="padding: 0.75rem;">Epicyclic swerve, fuselage-canard downwash interference, and high-angle canard stall/blanking are excluded (3D Coriolis and a simplified spin-proportional Magnus drift term are modeled).</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid var(--border-steel);">
                                     <td style="padding: 0.75rem; font-weight: bold; color: var(--text-primary);">Known Limitations</td>
-                                    <td style="padding: 0.75rem;">Control authority is approximated as a lateral acceleration rather than physical canard lift equations. Simulation may overstate corrective capability in terminal dive.</td>
+                                    <td style="padding: 0.75rem;">Canard lift is computed from dynamic pressure ($q$), fin area ($0.0095\text{ m}^2$), and linear lift slope ($3.8/\text{rad}$) with $\pm 15^\circ$ saturation and $60^\circ/\text{s}$ slew limit; wind-tunnel validation remains pending.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1796,35 +1796,35 @@
                             <tbody>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <td style="padding: 0.75rem; color: var(--text-primary);">Physics Model</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">3D Point-Mass Trajectory</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">3-DOF RK4 Trajectory Engine</td>
                                     <td style="padding: 0.75rem; color: var(--text-dim);">Software Unit Test</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Matches NATO Armament ballistic tables within 5%</td>
-                                    <td style="padding: 0.75rem; color: var(--accent-emerald);">PASS (Mean error &lt; 2%)</td>
-                                    <td style="padding: 0.75rem;"><span style="background: rgba(16,185,129,0.2); color: var(--accent-emerald); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">IMPLEMENTED</span></td>
-                                    <td style="padding: 0.75rem; color: var(--accent-cyan);">Unit Test Suite</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Internal numerical consistency, drag/atmosphere bounds, and ESAD safety interlocks</td>
+                                    <td style="padding: 0.75rem; color: var(--accent-emerald);">SIMULATED (Unit tests pass; external range-table validation pending)</td>
+                                    <td style="padding: 0.75rem;"><span style="background: rgba(16,185,129,0.2); color: var(--accent-emerald); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">SIMULATED</span></td>
+                                    <td style="padding: 0.75rem; color: var(--accent-cyan);">Pytest Suite</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <td style="padding: 0.75rem; color: var(--text-primary);">Navigation Simulation</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">GPS/INS Sensor Fusion</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">GNSS/INS/Baro EKF Fusion</td>
                                     <td style="padding: 0.75rem; color: var(--text-dim);">Scenario Simulation</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Trajectory corrects against stochastic noise</td>
-                                    <td style="padding: 0.75rem; color: var(--accent-emerald);">PASS (Demonstrates CEP reduction)</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Trajectory corrects against stochastic noise and degrades gracefully under GNSS denial</td>
+                                    <td style="padding: 0.75rem; color: var(--accent-emerald);">SIMULATED (Demonstrates CEP reduction in SIL)</td>
                                     <td style="padding: 0.75rem;"><span style="background: rgba(16,185,129,0.2); color: var(--accent-emerald); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">SIMULATED</span></td>
                                     <td style="padding: 0.75rem; color: var(--accent-cyan);">Monte Carlo Output</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <td style="padding: 0.75rem; color: var(--text-primary);">Actuation Demonstrator</td>
                                     <td style="padding: 0.75rem; color: var(--text-secondary);">2-Axis Canard Deflection</td>
-                                    <td style="padding: 0.75rem; color: var(--text-dim);">Software-Commanded Bench Test (Inert)</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Servos respond to PWM telemetry &lt;50ms</td>
-                                    <td style="padding: 0.75rem; color: var(--accent-amber);">PENDING — No in-flight conditions simulated</td>
+                                    <td style="padding: 0.75rem; color: var(--text-dim);">Inert Bench Telemetry (Web Serial)</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Live MCU sensor stream drives digital twin attitude and nav state</td>
+                                    <td style="padding: 0.75rem; color: var(--accent-amber);">PENDING - No in-flight aerodynamic load simulated</td>
                                     <td style="padding: 0.75rem;"><span style="background: rgba(245,158,11,0.2); color: var(--accent-amber); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">NOT_VALIDATED</span></td>
                                     <td style="padding: 0.75rem; color: var(--accent-cyan);">SIL Telemetry Demo</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <td style="padding: 0.75rem; color: var(--text-primary);">High-G Survivability</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">18,000g Setback Shock</td>
-                                    <td style="padding: 0.75rem; color: var(--text-dim);">Validation Test</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">18,450g Setback Shock</td>
+                                    <td style="padding: 0.75rem; color: var(--text-dim);">Air-Gun Shock Test</td>
                                     <td style="padding: 0.75rem; color: var(--text-secondary);">Electronics function post-launch</td>
                                     <td style="padding: 0.75rem; color: var(--text-dim);">NOT PERFORMED</td>
                                     <td style="padding: 0.75rem;"><span style="background: rgba(100,116,139,0.2); color: var(--text-dim); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">NOT VALIDATED</span></td>
@@ -1832,11 +1832,11 @@
                                 </tr>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <td style="padding: 0.75rem; color: var(--text-primary);">Control Algorithm</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">PD Loop Tuning</td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">TPN Guidance Loop Tuning</td>
                                     <td style="padding: 0.75rem; color: var(--text-dim);">Design Target Validation</td>
-                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Damping limits overcorrection</td>
-                                    <td style="padding: 0.75rem; color: var(--text-dim);">PENDING TUNING</td>
-                                    <td style="padding: 0.75rem;"><span style="background: rgba(59,130,246,0.2); color: rgb(59,130,246); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">DESIGN TARGET</span></td>
+                                    <td style="padding: 0.75rem; color: var(--text-secondary);">Gain N=4.0 with 60 deg/s slew limit prevents overcorrection</td>
+                                    <td style="padding: 0.75rem; color: var(--text-dim);">SIMULATED (Physical HIL pending)</td>
+                                    <td style="padding: 0.75rem;"><span style="background: rgba(59,130,246,0.2); color: rgb(59,130,246); padding: 0.2rem 0.4rem; border-radius: 4px; font-weight: bold; font-size: 0.7rem;">DESIGN ESTIMATE</span></td>
                                     <td style="padding: 0.75rem; color: var(--text-dim);">None</td>
                                 </tr>
                             </tbody>
@@ -2068,12 +2068,23 @@
 
     <!-- Footer -->
     <footer class="site-footer">
-        <span>Aegis-155 Precision Guidance Kit — Defence R&D Simulation Platform</span>
+        <span>Aegis-155 Precision Guidance Kit - Defence R&D Simulation Platform</span>
         <span>3D Reduced-Order Flight Dynamics Simulator · WebGL Visualization / Cesium</span>
     </footer>
 
     <!-- Application Script -->
-    <script type="module" src="js/main.js?v=BUILD6"></script>
+    <script type="module" src="js/main.js?v=BUILD7"></script>
+    <!-- Report Preview Overlay -->
+    <div id="report-preview-modal" class="report-preview-modal" role="dialog" aria-modal="true" aria-label="Technical Report Preview">
+        <div class="report-preview-toolbar">
+            <span class="report-preview-title">AEGIS-155 TECHNICAL REPORT PREVIEW</span>
+            <div class="report-preview-actions">
+                <button id="btn-print-report-pdf" class="btn btn-primary" type="button">SAVE AS PDF / PRINT</button>
+                <button id="btn-close-report-modal" class="btn" type="button">CLOSE</button>
+            </div>
+        </div>
+        <div id="report-preview-body" class="report-preview-paper"></div>
+    </div>
     <!-- Hidden container for printable report -->
     <div id="report-container" class="print-only"></div>
 

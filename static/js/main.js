@@ -2508,6 +2508,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function renderPlotly3D(results) {
         if (!results || !results.guidedTrajectories) return;
+        const targetEl = document.getElementById('plotly-3d-monte-carlo');
+        if (!targetEl) return;
         
         const data = [];
         

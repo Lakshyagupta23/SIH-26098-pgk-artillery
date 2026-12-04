@@ -42,7 +42,7 @@ class BallisticsEngine {
         this.windHighZ = 10.0;
 
         this.targetDistance = 24000;   // meters (24 km)
-        this.targetAltitude = 120;     // meters elevation
+        this.targetAltitude = 0;       // meters AGL (consistent with y=0 ground plane)
         this.launchElevationDeg = 48.5;// degrees angle of fire
 
         // PGK Settings

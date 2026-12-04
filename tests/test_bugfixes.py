@@ -130,3 +130,43 @@ def test_analysis_sensitivity_contribution_endpoint():
     assert "base_cep" in body
     assert len(body["contributions"]) == 7
 
+
+def test_real_physics_unguided_misses_and_guided_converges():
+    import math
+    for is_pgk in (False, True):
+        res = client.post("/api/simulate", json={
+            "target_distance": 24000.0,
+            "launch_elevation_deg": 48.5,
+            "wind_speed_x": 5.0,
+            "wind_speed_z": 3.0,
+            "latitude_deg": 21.5,
+            "firing_azimuth_deg": 45.0,
+            "is_pgk_enabled": is_pgk,
+            "fuze_mode": "IMPACT",
+            "uncertainty": {"is_active": False},
+        })
+        assert res.status_code == 200
+        fs = res.json()["final_state"]
+        miss = math.sqrt((fs["x"] - 24000.0) ** 2 + fs["z"] ** 2)
+        if not is_pgk:
+            assert miss > 300.0
+        else:
+            assert miss < 15.0
+            assert fs["canardActuationsCount"] > 0
+
+
+def test_monte_carlo_has_real_stochastic_dispersion_and_meets_cep_target():
+    engine = BallisticsEngine()
+    engine.targetDistance = 15000.0
+    engine.launchElevationDeg = 45.0
+    engine.windSpeedX = 5.0
+    engine.windSpeedZ = 3.0
+    engine.isUncertaintyActive = True
+    engine.random_seed = 42
+    res = engine.run_monte_carlo_cep(numRounds=20, guided=True)
+    assert res["stdRadialError"] > 0.0
+    assert res["cepGuided50"] < 30.0
+    assert res["cepGuided50"] < res["cepUnguided50"]
+    assert res["cepUnguided50"] != res["cepUnguided90"]
+
+
