@@ -6,22 +6,34 @@ export async function loadValidationSummary() {
         const data = await res.json();
         const summary = data.data;
 
+        const total = summary.total_requirements || 0;
+        const counts = summary.status_counts || {};
+        const validatedCount = summary.validated_requirements_count ?? ((counts["VALIDATED"] || 0) + (counts["PASSED"] || 0));
+
         // Update counts
         const countSim = document.getElementById("count-simulated");
-        if (countSim) countSim.textContent = summary.status_counts["SIMULATED"] || 0;
-        
+        if (countSim) countSim.textContent = counts["SIMULATED"] || 0;
+
+        const countVal = document.getElementById("count-validated");
+        if (countVal) countVal.textContent = `${validatedCount}/${total}`;
+
         const countDes = document.getElementById("count-design");
-        if (countDes) countDes.textContent = summary.status_counts["DESIGN ESTIMATE"] || 0;
-        
+        if (countDes) countDes.textContent = counts["DESIGN ESTIMATE"] || 0;
+
         const countPen = document.getElementById("count-pending");
-        if (countPen) countPen.textContent = summary.status_counts["PENDING"] || 0;
-        
+        if (countPen) countPen.textContent = counts["PENDING"] || 0;
+
         const countTot = document.getElementById("count-total");
-        if (countTot) countTot.textContent = summary.total_requirements || 0;
-        
+        if (countTot) countTot.textContent = total;
+
         const countEvi = document.getElementById("count-evidence");
-        if (countEvi) countEvi.textContent = `${summary.evidence_coverage_pct}%`;
-        
+        if (countEvi) {
+            const linked = summary.reqs_with_evidence_link ?? summary.reqs_with_evidence ?? 0;
+            const valEv = summary.validated_evidence_count ?? 0;
+            const totEv = summary.total_evidence_records ?? 0;
+            countEvi.textContent = `${linked}/${total} links (${valEv}/${totEv} val.)`;
+        }
+
         const countUnm = document.getElementById("count-unmet-critical");
         if (countUnm) countUnm.textContent = summary.unmet_critical.length;
 

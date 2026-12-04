@@ -3,22 +3,22 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD14';
-import TacticalSoundEngine from './sound.js?v=BUILD14';
-import AegisCesiumGlobe from './cesium_globe.js?v=BUILD14';
-import { TelemetryModule } from './telemetry.js?v=BUILD14';
-import { FaultLabModule } from './faults.js?v=BUILD14';
-import { renderRequirements } from './requirements.js?v=BUILD14';
-import { renderTestCenter } from './test_center.js?v=BUILD14';
-import { renderBOM } from './bom.js?v=BUILD14';
-import { renderPowerBudget } from './power.js?v=BUILD14';
-import { renderSystemVersion } from './version.js?v=BUILD14';
-import { renderAuditLogs } from './audit.js?v=BUILD14';
-import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD14';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD15';
+import TacticalSoundEngine from './sound.js?v=BUILD15';
+import AegisCesiumGlobe from './cesium_globe.js?v=BUILD15';
+import { TelemetryModule } from './telemetry.js?v=BUILD15';
+import { FaultLabModule } from './faults.js?v=BUILD15';
+import { renderRequirements } from './requirements.js?v=BUILD15';
+import { renderTestCenter } from './test_center.js?v=BUILD15';
+import { renderBOM } from './bom.js?v=BUILD15';
+import { renderPowerBudget } from './power.js?v=BUILD15';
+import { renderSystemVersion } from './version.js?v=BUILD15';
+import { renderAuditLogs } from './audit.js?v=BUILD15';
+import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD15';
 
-import { generateAndPrintReport } from './report_generator.js?v=BUILD14';
-import { renderCredibilityCards } from './credibility.js?v=BUILD14';
-import { loadValidationSummary } from './validation.js?v=BUILD14';
+import { generateAndPrintReport } from './report_generator.js?v=BUILD15';
+import { renderCredibilityCards } from './credibility.js?v=BUILD15';
+import { loadValidationSummary } from './validation.js?v=BUILD15';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const btnGenerateReport = document.getElementById('btn-generate-report');
@@ -540,38 +540,38 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (mode === 'DENIED') {
             if (dot) dot.classList.add('warning');
             if (text) {
-                text.textContent = 'GNSS: DENIED (INS FALLBACK)';
+                text.textContent = 'GNSS: SIM DENIED (INS)';
                 text.style.color = 'var(--tactical-red)';
             }
-            if (ir1aVal) { ir1aVal.textContent = '0 dB-Hz [JAMMED]'; ir1aVal.style.color = 'var(--tactical-red)'; }
+            if (ir1aVal) { ir1aVal.textContent = '0 dB-Hz [SIM JAMMED]'; ir1aVal.style.color = 'var(--tactical-red)'; }
             if (ir1aBar) { ir1aBar.style.width = '5%'; ir1aBar.style.background = 'var(--tactical-red)'; }
-            if (ir1bVal) { ir1bVal.textContent = '0 dB-Hz [JAMMED]'; ir1bVal.style.color = 'var(--tactical-red)'; }
+            if (ir1bVal) { ir1bVal.textContent = '0 dB-Hz [SIM JAMMED]'; ir1bVal.style.color = 'var(--tactical-red)'; }
             if (ir1bBar) { ir1bBar.style.width = '5%'; ir1bBar.style.background = 'var(--tactical-red)'; }
-            if (gpsVal) { gpsVal.textContent = '0 dB-Hz [LOST]'; gpsVal.style.color = 'var(--tactical-red)'; }
+            if (gpsVal) { gpsVal.textContent = '0 dB-Hz [SIM LOST]'; gpsVal.style.color = 'var(--tactical-red)'; }
             if (gpsBar) { gpsBar.style.width = '5%'; gpsBar.style.background = 'var(--tactical-red)'; }
         } else if (mode === 'DEGRADED') {
             if (dot) dot.classList.add('warning');
             if (text) {
-                text.textContent = 'GNSS: DEGRADED (HIGH NOISE)';
+                text.textContent = 'GNSS: SIM DEGRADED';
                 text.style.color = 'var(--tactical-amber)';
             }
-            if (ir1aVal) { ir1aVal.textContent = '24 dB-Hz [NOISY]'; ir1aVal.style.color = 'var(--tactical-amber)'; }
+            if (ir1aVal) { ir1aVal.textContent = '24 dB-Hz [SIM NOISE]'; ir1aVal.style.color = 'var(--tactical-amber)'; }
             if (ir1aBar) { ir1aBar.style.width = '42%'; ir1aBar.style.background = 'var(--tactical-amber)'; }
-            if (ir1bVal) { ir1bVal.textContent = '22 dB-Hz [NOISY]'; ir1bVal.style.color = 'var(--tactical-amber)'; }
+            if (ir1bVal) { ir1bVal.textContent = '22 dB-Hz [SIM NOISE]'; ir1bVal.style.color = 'var(--tactical-amber)'; }
             if (ir1bBar) { ir1bBar.style.width = '38%'; ir1bBar.style.background = 'var(--tactical-amber)'; }
-            if (gpsVal) { gpsVal.textContent = '18 dB-Hz [DEGRADED]'; gpsVal.style.color = 'var(--tactical-amber)'; }
+            if (gpsVal) { gpsVal.textContent = '18 dB-Hz [SIM NOISE]'; gpsVal.style.color = 'var(--tactical-amber)'; }
             if (gpsBar) { gpsBar.style.width = '28%'; gpsBar.style.background = 'var(--tactical-amber)'; }
         } else {
             if (dot) dot.classList.remove('warning');
             if (text) {
-                text.textContent = 'GNSS: LOCK (12 SAT)';
+                text.textContent = 'GNSS: SIM NOMINAL';
                 text.style.color = 'var(--text-dim)';
             }
-            if (ir1aVal) { ir1aVal.textContent = '45 dB-Hz [L5]'; ir1aVal.style.color = 'var(--tactical-green)'; }
+            if (ir1aVal) { ir1aVal.textContent = '45 dB-Hz [SIM L5]'; ir1aVal.style.color = 'var(--tactical-green)'; }
             if (ir1aBar) { ir1aBar.style.width = '85%'; ir1aBar.style.background = 'var(--tactical-green)'; }
-            if (ir1bVal) { ir1bVal.textContent = '42 dB-Hz [L5]'; ir1bVal.style.color = 'var(--tactical-green)'; }
+            if (ir1bVal) { ir1bVal.textContent = '42 dB-Hz [SIM L5]'; ir1bVal.style.color = 'var(--tactical-green)'; }
             if (ir1bBar) { ir1bBar.style.width = '78%'; ir1bBar.style.background = 'var(--tactical-green)'; }
-            if (gpsVal) { gpsVal.textContent = '38 dB-Hz [L1]'; gpsVal.style.color = 'var(--tactical-cyan)'; }
+            if (gpsVal) { gpsVal.textContent = '38 dB-Hz [SIM L1]'; gpsVal.style.color = 'var(--tactical-cyan)'; }
             if (gpsBar) { gpsBar.style.width = '68%'; gpsBar.style.background = 'var(--tactical-cyan)'; }
         }
     }
@@ -2058,9 +2058,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // Override stepAnimationLoop to integrate comparison mode
+    let _fpsFrames = 0;
+    let _fpsLastSample = performance.now();
+
+    // Override stepAnimationLoop to integrate comparison mode and live measured FPS
     stepAnimationLoop = function() {
-        if (!isSimulating) return;
+        if (!isSimulating) {
+            const fpsEl = document.getElementById('hud-fps');
+            if (fpsEl) fpsEl.textContent = '--';
+            return;
+        }
+        _fpsFrames++;
+        const nowTs = performance.now();
+        if (nowTs - _fpsLastSample >= 500) {
+            const measuredFps = Math.round((_fpsFrames * 1000) / (nowTs - _fpsLastSample));
+            const fpsEl = document.getElementById('hud-fps');
+            if (fpsEl) fpsEl.textContent = String(measuredFps);
+            _fpsFrames = 0;
+            _fpsLastSample = nowTs;
+        }
 
         let playbackSpeed = 2; // slow down the simulation playback
         
@@ -3024,10 +3040,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 
                 engine.monteCarloResults = finalResults;
-                
+                const mcNotice = document.getElementById('mc-offline-notice');
+                if (mcNotice) mcNotice.style.display = 'none';
+
                 btnRunMonteCarlo.textContent = originalText;
                 btnRunMonteCarlo.disabled = false;
-                
+
                 renderMonteCarloCanvas();
                 if (typeof renderPlotly3D === 'function') {
                     renderPlotly3D(engine.monteCarloResults);
@@ -3045,6 +3063,46 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
+
+    window.addEventListener('aegis-demo-mode', (e) => {
+        const mc = e?.detail?.monteCarlo;
+        const mcNotice = document.getElementById('mc-offline-notice');
+        if (mcNotice) {
+            mcNotice.style.display = 'block';
+            mcNotice.style.color = 'var(--op-amber)';
+            mcNotice.textContent = mc?.metadata?.label || '[OFFLINE FIXTURE - 100-run pre-seeded demo, not live backend]';
+        }
+        if (mc && Array.isArray(mc.guided_impacts) && mc.guided_impacts.length > 0) {
+            engine.monteCarloResults = {
+                isOfflineFixture: true,
+                runs: mc.runs,
+                cepGuided50: mc.cep_guided_50,
+                cepGuided90: mc.cep_guided_90,
+                cepUnguided50: mc.cep_unguided_50,
+                cepUnguided90: mc.cep_unguided_90,
+                guidedImpacts: mc.guided_impacts,
+                unguidedImpacts: mc.unguided_impacts,
+            };
+            renderMonteCarloCanvas();
+            if (typeof renderPlotly3D === 'function') {
+                renderPlotly3D(engine.monteCarloResults);
+            }
+        }
+        logTerminal('[OFFLINE] Backend unreachable - loaded 100-run static demo fixture (not live backend data).', 'warn');
+    });
+
+    window.addEventListener('aegis-online-restored', () => {
+        const mcNotice = document.getElementById('mc-offline-notice');
+        if (mcNotice) {
+            mcNotice.textContent = '';
+            mcNotice.style.display = 'none';
+        }
+        if (engine.monteCarloResults?.isOfflineFixture) {
+            engine.monteCarloResults = null;
+            renderMonteCarloCanvas();
+        }
+        logTerminal('[ONLINE] Backend connection restored - cleared offline demo fixture state.', 'success');
+    });
 
     // ============================================================
     // 8. 3D WEBGL GRAPHICS MODULE (THREE.JS) — CINEMATIC EDITION
