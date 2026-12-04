@@ -471,7 +471,7 @@ class BallisticsEngine:
         self.state.esadState = self.esad.update(time=0, g_force_axial=self.state.gForceAxial, spin_hz=self.state.spinRateHz)
         self.state.isArmed = (self.state.esadState == ESADState.ARMED)
 
-        self.history = [self.state]
+        self.history = [copy.deepcopy(self.state)]
 
     def _wind_at_altitude(self, alt):
         if not self.isWindShearEnabled:
