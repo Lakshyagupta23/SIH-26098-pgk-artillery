@@ -311,6 +311,10 @@ header {
     animation: fadeIn 0.2s ease-out;
 }
 
+.nav-dropdown.nav-dropdown-dismissed .nav-dropdown-content {
+    display: none !important;
+}
+
 .tab-btn {
     background: transparent;
     border: 1px solid transparent;
@@ -488,6 +492,33 @@ main {
     flex-wrap: wrap;
 }
 
+.two-col-lab-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 370px) 1fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.cep-card-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.25rem;
+}
+
+.cep-sim-badge {
+    display: none;
+    font-size: 0.6rem;
+    background: var(--accent-emerald);
+    color: #000;
+    padding: 0.1rem 0.35rem;
+    border-radius: 2px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 @media (max-width: 1400px) {
     .dashboard-grid {
         grid-template-columns: 320px 1fr;
@@ -504,7 +535,7 @@ main {
 }
 
 @media (max-width: 950px) {
-    .dashboard-grid {
+    .dashboard-grid, .two-col-lab-grid {
         grid-template-columns: 1fr;
     }
     .panel-card {
