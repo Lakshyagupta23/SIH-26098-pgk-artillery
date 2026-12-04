@@ -233,4 +233,35 @@ def test_api_environments_and_desert_simulation():
     assert data["environment"]["surface_air_density_kg_m3"] < 1.15
 
 
+def test_system_design_endpoints_are_synced_to_v230():
+    import version
+
+    ver_res = client.get("/api/version")
+    assert ver_res.status_code == 200
+    ver_data = ver_res.json()["data"]
+    assert ver_data["physics_version"] == version.PHYSICS_VERSION == "2.3.0"
+    assert ver_data["backend_version"] == version.BACKEND_VERSION == "2.3.0"
+    assert ver_data["cad_revision"] == version.CAD_REVISION == "v3.1-Inert"
+
+    assump_res = client.get("/api/analysis/model_assumptions")
+    assert assump_res.status_code == 200
+    assump = assump_res.json()
+    assert "RK4" in assump["model_name"]
+    joined_assump = " ".join(assump["assumptions"])
+    assert "Battery Altitude" in joined_assump
+    assert "canopy" in joined_assump
+
+    lim_res = client.get("/api/analysis/model_limitations")
+    assert lim_res.status_code == 200
+    joined_lim = " ".join(lim_res.json()["limitations"])
+    assert "60 deg/s" in joined_lim
+
+    req_res = client.get("/api/requirements")
+    assert req_res.status_code == 200
+    reqs = {r["id"]: r for r in req_res.json()["data"]}
+    assert "60 deg/s" in reqs["REQ-003"]["description"]
+    assert "RK4" in reqs["REQ-022"]["description"]
+
+
+
 

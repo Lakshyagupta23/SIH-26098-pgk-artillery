@@ -198,11 +198,12 @@ export async function generateAndPrintReport() {
                     <td>TOTAL</td>
                     <td>${totalNominal?.toFixed(0)} mW</td>
                     <td>${(totalPeak/1000)?.toFixed(2)} W</td>
-                    <td>—</td>
+                    <td>-</td>
                     <td>${(totalNominal/1000)?.toFixed(2)} W</td>
                 </tr>
             </tbody>
         </table>
+        <p style="font-size:0.8rem;color:#555"><em>Note: Power subsystem averages reflect nominal operational integration across a 60s reference ballistic flight; the thermal battery primary cell (28V) is sized for a 90s operational endurance margin (DESIGN ESTIMATE).</em></p>
 
         <h2>14. SWaP-C Summary</h2>
         <table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;width:60%">
@@ -220,7 +221,7 @@ export async function generateAndPrintReport() {
         <table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:0.75rem">
             <thead><tr style="background:#f5f5f5"><th>ID</th><th>Category</th><th>Part</th><th>Supplier</th><th>Qty</th><th>Cost</th><th>Mass</th><th>Confidence</th></tr></thead>
             <tbody>${bomRows}
-                <tr style="font-weight:bold;background:#f5f5f5"><td colspan="5">TOTAL</td><td>$${totalCost?.toFixed(0)}</td><td>${totalMass?.toFixed(0)}g</td><td>—</td></tr>
+                <tr style="font-weight:bold;background:#f5f5f5"><td colspan="5">TOTAL</td><td>$${totalCost?.toFixed(0)}</td><td>${totalMass?.toFixed(0)}g</td><td>-</td></tr>
             </tbody>
         </table>
 

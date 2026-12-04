@@ -35,6 +35,8 @@ export class TelemetryModule {
 
         this.btnConnectWs = document.getElementById('btn-connect-ws');
         this.btnDisconnectWs = document.getElementById('btn-disconnect-ws');
+        this.btnSilTelemetry = document.getElementById('btn-sil-telemetry');
+        this.silSessionId = null;
 
         this.logEl = document.getElementById('telemetry-log');
         this.btnClearLog = document.getElementById('btn-clear-telemetry-log');
@@ -85,6 +87,97 @@ export class TelemetryModule {
                 if (this.logEl) this.logEl.textContent = '';
             });
         }
+        if (this.btnSilTelemetry) {
+            this.btnSilTelemetry.addEventListener('click', () => this.sendSilLoopbackPacket());
+        }
+    }
+
+    _crc32Hex(str) {
+        let crc = 0 ^ (-1);
+        for (let i = 0; i < str.length; i++) {
+            let byte = str.charCodeAt(i);
+            crc = (crc >>> 8) ^ this._getCrcTable()[(crc ^ byte) & 0xFF];
+        }
+        return ((crc ^ (-1)) >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    }
+
+    _getCrcTable() {
+        if (this._crcTable) return this._crcTable;
+        const table = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) {
+            let c = n;
+            for (let k = 0; k < 8; k++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[n] = c;
+        }
+        this._crcTable = table;
+        return table;
+    }
+
+    async sendSilLoopbackPacket() {
+        try {
+            if (!this.silSessionId) {
+                const sRes = await fetch('/api/telemetry/sessions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        device_id: 'AEGIS-SIL-LOOPBACK',
+                        mode: 'SIL_LOOPBACK',
+                        software_version: '2.3.0',
+                        is_simulated: true
+                    })
+                });
+                const sData = await sRes.json();
+                this.silSessionId = sData.session_id;
+                this.log(`[SIL LOOPBACK] Session created: ${this.silSessionId} (Software-in-the-Loop, non-hardware)`);
+            }
+
+            const t = window.ACTIVE_TERRAIN_STATE || {};
+            const alt = typeof t.batteryAltitudeM === 'number' ? t.batteryAltitudeM : 0;
+            const tempC = typeof t.ambientTempC === 'number' ? t.ambientTempC : 15;
+            const pressureHpa = 1013.25 * Math.pow(Math.max(216.65, 288.15 - 0.0065 * alt) / 288.15, 5.2561);
+            const seq = this.packetCount + 1;
+            const devState = 'SIL_SIMULATED_FLIGHT';
+            const voltage = 28.0;
+            const payloadStr = `${this.silSessionId}:${seq}:${devState}:${tempC.toFixed(2)}:${voltage.toFixed(2)}`;
+            const checksum = this._crc32Hex(payloadStr);
+
+            const pkt = {
+                session_id: this.silSessionId,
+                timestamp: new Date().toISOString(),
+                accelerometer: [0.42, -0.18, 9.81],
+                gyroscope: [0.02, -0.01, 260.0],
+                temperature: tempC,
+                voltage,
+                current: 1.45,
+                device_state: devState,
+                sequence_number: seq,
+                checksum
+            };
+
+            const res = await fetch('/api/telemetry', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pkt)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || `HTTP ${res.status}`);
+            }
+
+            this.packetCount = seq;
+            if (this.valPacketCount) this.valPacketCount.textContent = String(this.packetCount);
+            this.accel = { x: pkt.accelerometer[0], y: pkt.accelerometer[1], z: pkt.accelerometer[2] };
+            this.temperature = tempC;
+            this.pressure = pressureHpa;
+            this.updateMpuMetrics();
+            this.updateBmpMetrics();
+            this.updateStatus(true, 'SIL Loopback (Non-Hardware)');
+            this.log(`[SIL LOOPBACK] CRC32=${checksum} seq=${seq} accepted by /api/telemetry -> ${data.packet_type}`);
+        } catch (err) {
+            this.log(`[SIL ERROR] ${err.message}`);
+        }
     }
 
     startHzCounter() {
@@ -102,7 +195,8 @@ export class TelemetryModule {
     // ============================================================
     async connectUsb() {
         if (!('serial' in navigator)) {
-            alert('Web Serial API is not supported in this browser. Please use Chrome, Edge, or Opera to connect directly via USB.');
+            this.updateStatus(false, 'Web Serial unsupported in this browser');
+            this.log('[SERIAL] Web Serial API unsupported here. Use Chrome/Edge over HTTPS/localhost or click SIL Loopback Test.');
             return;
         }
 

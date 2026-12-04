@@ -3,22 +3,22 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js';
-import TacticalSoundEngine from './sound.js';
-import AegisCesiumGlobe from './cesium_globe.js?v=BUILD6c';
-import { TelemetryModule } from './telemetry.js';
-import { FaultLabModule } from './faults.js';
-import { renderRequirements } from './requirements.js';
-import { renderTestCenter } from './test_center.js';
-import { renderBOM } from './bom.js';
-import { renderPowerBudget } from './power.js';
-import { renderSystemVersion } from './version.js';
-import { renderAuditLogs } from './audit.js';
-import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD13';
+import TacticalSoundEngine from './sound.js?v=BUILD13';
+import AegisCesiumGlobe from './cesium_globe.js?v=BUILD13';
+import { TelemetryModule } from './telemetry.js?v=BUILD13';
+import { FaultLabModule } from './faults.js?v=BUILD13';
+import { renderRequirements } from './requirements.js?v=BUILD13';
+import { renderTestCenter } from './test_center.js?v=BUILD13';
+import { renderBOM } from './bom.js?v=BUILD13';
+import { renderPowerBudget } from './power.js?v=BUILD13';
+import { renderSystemVersion } from './version.js?v=BUILD13';
+import { renderAuditLogs } from './audit.js?v=BUILD13';
+import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD13';
 
-import { generateAndPrintReport } from './report_generator.js';
-import { renderCredibilityCards } from './credibility.js';
-import { loadValidationSummary } from './validation.js';
+import { generateAndPrintReport } from './report_generator.js?v=BUILD13';
+import { renderCredibilityCards } from './credibility.js?v=BUILD13';
+import { loadValidationSummary } from './validation.js?v=BUILD13';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const btnGenerateReport = document.getElementById('btn-generate-report');
@@ -968,6 +968,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (canvas3DContainer) canvas3DContainer.style.display = 'none';
             if (cesiumContainer) cesiumContainer.style.display = 'block';
             if (window.aegisCesium) {
+                if (typeof window.aegisCesium.setTarget === 'function') {
+                    window.aegisCesium.setTarget(engine.targetDistance, engine.targetAltitude);
+                }
                 const limit1 = typeof engine.playbackIndex !== 'undefined' ? engine.playbackIndex : engine.history.length;
                 const hist1 = engine.history ? engine.history.slice(0, Math.max(1, limit1)) : [];
                 
@@ -978,10 +981,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 
                 const coords1 = hist1.map(s => [s.x, s.y, s.z]);
-                window.aegisCesium.drawTrajectory(coords1, false);
+                window.aegisCesium.drawTrajectory(coords1, engine.isPGKEnabled);
                 if (hist2) {
                     const coords2 = hist2.map(s => [s.x, s.y, s.z]);
-                    window.aegisCesium.drawTrajectory(coords2, true);
+                    window.aegisCesium.drawTrajectory(coords2, false);
                 }
             }
             return;
@@ -1024,6 +1027,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             const sy = (h - paddingBottom) - (wy / maxAlt) * (h - paddingBottom - 40);
             return { sx, sy };
         }
+
+        // Axis Ticks (Altitude on left, Range on bottom)
+        ctxTraj.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctxTraj.font = '9px "JetBrains Mono"';
+        [0, 4000, 8000, 12000].forEach(altTick => {
+            const p = worldToScreen(0, altTick);
+            ctxTraj.fillText(`${(altTick / 1000).toFixed(0)}km`, 8, p.sy + 3);
+        });
+        [0, 8000, 16000, 24000, 32000].forEach(distTick => {
+            if (distTick <= maxDist) {
+                const p = worldToScreen(distTick, 0);
+                ctxTraj.fillText(`${(distTick / 1000).toFixed(0)}km`, p.sx - 8, h - 22);
+            }
+        });
 
         // Draw Real Terrain Cross-Section Silhouette h(x, 0) matching backend physics
         const envType = (engine.environmentType || 'PLAIN').toUpperCase();
@@ -1108,12 +1125,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.strokeStyle = engine.isPGKEnabled ? '#00e5ff' : '#ff5a00';
 
             const limit = typeof engine.playbackIndex !== 'undefined' ? engine.playbackIndex : engine.history.length;
+            let apexPt = null;
             for (let i = 0; i < limit; i++) {
+                if (!apexPt || engine.history[i].y > apexPt.y) apexPt = engine.history[i];
                 const pt = worldToScreen(engine.history[i].x, engine.history[i].y);
                 if (i === 0) ctxTraj.moveTo(pt.sx, pt.sy);
                 else ctxTraj.lineTo(pt.sx, pt.sy);
             }
             ctxTraj.stroke();
+
+            if (apexPt && limit > 4) {
+                const aScr = worldToScreen(apexPt.x, apexPt.y);
+                ctxTraj.fillStyle = 'rgba(56, 189, 248, 0.85)';
+                ctxTraj.beginPath();
+                ctxTraj.arc(aScr.sx, aScr.sy, 3, 0, Math.PI * 2);
+                ctxTraj.fill();
+                ctxTraj.font = '9px "JetBrains Mono"';
+                ctxTraj.fillText(`APEX: ${(apexPt.y / 1000).toFixed(2)}km @ ${(apexPt.x / 1000).toFixed(1)}km`, aScr.sx - 45, Math.max(14, aScr.sy - 8));
+            }
 
             // Draw Shell Head
             const s = engine.state;
@@ -1728,6 +1757,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function drawEWRadarThreats(ctx, w, h, worldToScreen, maxDist, maxAlt) {
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 90 || h <= 0 || maxDist <= 0) return;
         ewSweepTime += 0.025;
         let shellInAnyZone = false;
         const s = engine.state;
@@ -1737,7 +1767,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const emY = 0;
             const screenPos = worldToScreen(emX, emY);
             const rangeM = emitter.rangeKm * 1000;
-            const screenRadius = (rangeM / maxDist) * (w - 90);
+            const screenRadius = Math.max(1, (rangeM / maxDist) * (w - 90));
 
             // Fill jamming threat zone with subtle amber/red gradient
             const grad = ctx.createRadialGradient(screenPos.sx, screenPos.sy, 0, screenPos.sx, screenPos.sy, screenRadius);
@@ -2061,144 +2091,165 @@ document.addEventListener('DOMContentLoaded', async () => {
     let waveOffset = 0;
 
     function animateFuzeWaveform() {
-        if (!canvasFuzeWave) return;
-        const ctx = canvasFuzeWave.getContext('2d');
-        const w = canvasFuzeWave.width = canvasFuzeWave.parentElement.clientWidth || 400;
-        const h = canvasFuzeWave.height = 180;
+        const fuzeTab = document.getElementById('tab-fuze');
+        if (canvasFuzeWave && fuzeTab && fuzeTab.classList.contains('active')) {
+            const ctx = canvasFuzeWave.getContext('2d');
+            const w = canvasFuzeWave.width = canvasFuzeWave.parentElement.clientWidth || 400;
+            const h = canvasFuzeWave.height = 180;
 
-        ctx.fillStyle = '#06080D';
-        ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#06080D';
+            ctx.fillRect(0, 0, w, h);
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.lineWidth = 1;
-        // Draw grid
-        for (let x = 0; x < w; x += 40) {
-            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-        }
-        for (let y = 0; y < h; y += 30) {
-            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-        }
-
-        waveOffset += 0.08;
-
-        if (engine.fuzeMode === 'PROXIMITY') {
-            // Tx Wave: Green chirp (modulating frequency)
-            ctx.strokeStyle = '#00ff66';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            for (let x = 0; x < w; x++) {
-                const t = x / w;
-                const y = h / 4 + Math.sin(t * 70 + waveOffset + Math.sin(t * 10)) * 25;
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Rx Wave: Cyan chirp (phase shifted based on HOB distance)
-            ctx.strokeStyle = '#00e5ff';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            const delayOffset = (engine.proximityHeight / 25) * 8; // delay depends on HOB
-            for (let x = 0; x < w; x++) {
-                const t = x / w;
-                const y = h / 4 + Math.sin(t * 70 + waveOffset + Math.sin(t * 10) - delayOffset) * 25;
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Beat Frequency wave showing difference frequency at bottom
-            ctx.strokeStyle = '#ff5a00';
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            const beatFreq = 2.0 + (engine.proximityHeight / 25) * 8.0;
-            for (let x = 0; x < w; x++) {
-                const t = x / w;
-                const y = (3 * h / 4) + Math.sin(t * beatFreq * 18 - waveOffset * 1.5) * 25;
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Text Labels
-            ctx.fillStyle = '#00ff66';
-            ctx.font = '9px "JetBrains Mono"';
-            ctx.fillText('Tx: 24.15 GHz FMCW Chirp Signal', 10, 20);
-            ctx.fillStyle = '#00e5ff';
-            ctx.fillText('Rx: Target Proximity Reflective Echo', 10, 32);
-            ctx.fillStyle = '#ff5a00';
-            ctx.fillText(`Beat Freq (Î”f = ${((engine.proximityHeight / 25) * 8.5).toFixed(1)} MHz)`, 10, h - 10);
-        } else if (engine.fuzeMode === 'TIME') {
-            // TIME: Digital clock countdown pulse
-            ctx.strokeStyle = '#00e5ff';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const step = 20;
-            const digitalOffset = Math.floor(waveOffset * 30) % (step * 2);
-            for (let x = 0; x < w; x++) {
-                const isHigh = Math.floor((x + digitalOffset) / step) % 2 === 0;
-                const y = isHigh ? h / 4 : 3 * h / 4;
-                if (x === 0) ctx.moveTo(x, y);
-                else {
-                    const prevHigh = Math.floor((x - 1 + digitalOffset) / step) % 2 === 0;
-                    if (prevHigh !== isHigh) {
-                        ctx.lineTo(x, prevHigh ? h / 4 : 3 * h / 4);
-                    }
-                    ctx.lineTo(x, y);
-                }
-            }
-            ctx.stroke();
-
-            ctx.fillStyle = '#00e5ff';
-            ctx.font = '9px "JetBrains Mono"';
-            ctx.fillText(`Digital Clock Timer (${engine.programmedFlightTime.toFixed(1)}s)`, 10, 20);
-        } else {
-            // POINT_DETONATION or DELAY: MEMS Accelerometer Shock Pulse
-            ctx.strokeStyle = 'rgba(255, 90, 0, 0.15)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
             ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
-
-            ctx.strokeStyle = '#ff5a00';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            
-            // Shift the pulse if DELAY mode
-            const tOffset = (engine.fuzeMode === 'DELAY') ? 10 : 2; 
-
-            for (let x = 0; x < w; x++) {
-                const t = (x / w) * 20;
-                let g = 0;
-                if (t > tOffset && t < tOffset + 10) {
-                    const tau = 3.5;
-                    const dt = t - tOffset;
-                    g = 18450 * (dt / tau) * Math.exp(1 - dt / tau);
-                }
-                const y = (h / 2) - (g / 20000) * (h / 2 - 15);
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+            for (let x = 0; x < w; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
             }
-            ctx.stroke();
+            for (let y = 0; y < h; y += 30) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
 
-            ctx.fillStyle = '#ff5a00';
-            ctx.font = '9px "JetBrains Mono"';
-            const label = engine.fuzeMode === 'DELAY' 
-                ? `MEMS Shock Pulse + ${engine.fuzeDelayMs}ms Pyrotechnic Delay` 
-                : 'MEMS Accelerometer Peak Shock Pulse (18,450g)';
-            ctx.fillText(label, 10, 20);
+            waveOffset += 0.08;
+
+            if (engine.fuzeMode === 'PROXIMITY') {
+                ctx.strokeStyle = '#00ff66';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let x = 0; x < w; x++) {
+                    const t = x / w;
+                    const y = h / 4 + Math.sin(t * 70 + waveOffset + Math.sin(t * 10)) * 25;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = '#00e5ff';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                const delayOffset = (engine.proximityHeight / 25) * 8;
+                for (let x = 0; x < w; x++) {
+                    const t = x / w;
+                    const y = h / 4 + Math.sin(t * 70 + waveOffset + Math.sin(t * 10) - delayOffset) * 25;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = '#ff5a00';
+                ctx.lineWidth = 2.0;
+                ctx.beginPath();
+                const beatFreq = 2.0 + (engine.proximityHeight / 25) * 8.0;
+                for (let x = 0; x < w; x++) {
+                    const t = x / w;
+                    const y = (3 * h / 4) + Math.sin(t * beatFreq * 18 - waveOffset * 1.5) * 25;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                ctx.fillStyle = '#00ff66';
+                ctx.font = '9px "JetBrains Mono"';
+                ctx.fillText('Tx: 24.15 GHz FMCW Chirp Signal', 10, 20);
+                ctx.fillStyle = '#00e5ff';
+                ctx.fillText('Rx: Target Proximity Reflective Echo', 10, 32);
+                ctx.fillStyle = '#ff5a00';
+                ctx.fillText(`Beat Freq (df = ${((engine.proximityHeight / 25) * 8.5).toFixed(1)} MHz)`, 10, h - 10);
+            } else if (engine.fuzeMode === 'TIME') {
+                ctx.strokeStyle = '#00e5ff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                const step = 20;
+                const digitalOffset = Math.floor(waveOffset * 30) % (step * 2);
+                for (let x = 0; x < w; x++) {
+                    const isHigh = Math.floor((x + digitalOffset) / step) % 2 === 0;
+                    const y = isHigh ? h / 4 : 3 * h / 4;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else {
+                        const prevHigh = Math.floor((x - 1 + digitalOffset) / step) % 2 === 0;
+                        if (prevHigh !== isHigh) {
+                            ctx.lineTo(x, prevHigh ? h / 4 : 3 * h / 4);
+                        }
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.stroke();
+
+                ctx.fillStyle = '#00e5ff';
+                ctx.font = '9px "JetBrains Mono"';
+                ctx.fillText(`Digital Clock Timer (${engine.programmedFlightTime.toFixed(1)}s)`, 10, 20);
+            } else {
+                ctx.strokeStyle = 'rgba(255, 90, 0, 0.15)';
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+                ctx.strokeStyle = '#ff5a00';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                const tOffset = (engine.fuzeMode === 'DELAY') ? 10 : 2;
+                for (let x = 0; x < w; x++) {
+                    const t = (x / w) * 20;
+                    let g = 0;
+                    if (t > tOffset && t < tOffset + 10) {
+                        const tau = 3.5;
+                        const dt = t - tOffset;
+                        g = 18450 * (dt / tau) * Math.exp(1 - dt / tau);
+                    }
+                    const y = (h / 2) - (g / 20000) * (h / 2 - 15);
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                ctx.fillStyle = '#ff5a00';
+                ctx.font = '9px "JetBrains Mono"';
+                const label = engine.fuzeMode === 'DELAY'
+                    ? `MEMS Shock Pulse + ${engine.fuzeDelayMs}ms Pyrotechnic Delay`
+                    : 'MEMS Accelerometer Peak Shock Pulse (18,450g)';
+                ctx.fillText(label, 10, 20);
+            }
         }
-
         fuzeAnimId = requestAnimationFrame(animateFuzeWaveform);
     }
     animateFuzeWaveform();
 
     if (btnTestDetonation) {
         btnTestDetonation.addEventListener('click', () => {
+            const pulseStatus = document.getElementById('fuze-pulse-status');
+            const s = engine.state;
+            const armed = !!(s && (s.isArmed || s.esadState === 'ARMED'));
+            if (!isFuzeProgrammed) {
+                playAudioTone(320, 'square', 0.18);
+                if (pulseStatus) {
+                    pulseStatus.textContent = 'INTERLOCK BLOCKED: Fuze is not programmed. Click PROGRAM FUZE first.';
+                    pulseStatus.style.borderColor = 'var(--op-amber)';
+                    pulseStatus.style.color = 'var(--op-amber)';
+                }
+                logTerminal('[FUZE] Bench detonation pulse blocked - fuze not programmed.', 'warn');
+                return;
+            }
+            if (!armed) {
+                playAudioTone(280, 'square', 0.22);
+                if (pulseStatus) {
+                    pulseStatus.textContent = 'ESAD SAFE LOCK ACTIVE: Warhead remains inert until simulated >10,000g setback + >150 Hz spin + >1.5s flight.';
+                    pulseStatus.style.borderColor = 'var(--op-amber)';
+                    pulseStatus.style.color = 'var(--op-amber)';
+                }
+                logTerminal('[ESAD] Detonation pulse inhibited: dual-environment arming interlocks not satisfied.', 'warn');
+                return;
+            }
+
             playAudioTone(160, 'sawtooth', 0.6);
             const card = btnTestDetonation.parentElement;
             if (card) {
                 card.classList.add('fuze-flash');
                 setTimeout(() => card.classList.remove('fuze-flash'), 800);
             }
+            if (pulseStatus) {
+                pulseStatus.textContent = `SIL DETONATION BRIDGE FIRED (${engine.fuzeMode} mode) - Non-energetic software verification only.`;
+                pulseStatus.style.borderColor = 'var(--op-red)';
+                pulseStatus.style.color = '#f87171';
+            }
+            logTerminal(`[FUZE] SIL detonation bridge pulse fired (${engine.fuzeMode}).`, 'error');
         });
     }
 
@@ -2211,8 +2262,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         },
         '2': {
             title: 'Node 2: 4-Canard Actuation Mechanism & Gearbox',
-            desc: 'Spin-decoupled nose assembly housing 4 independent brushless DC micro-servos. Operates cruciform canards up to +/- 15° pitch/yaw deflection to steer trajectory mid-flight.',
-            specs: 'Max Deflection Rate: 60° / sec\nActuator Torque: 1.8 Nm per fin\nSpin Decoupling: Precision Dual Ball Bearing Collar (15,000 RPM shell body vs 0 RPM nose)'
+            desc: `Spin-decoupled nose assembly housing 4 independent brushless DC micro-servos. Operates cruciform canards up to +/- ${window.HARDWARE_CONFIG?.actuator_max_deflection_deg ?? 15} deg pitch/yaw deflection to steer trajectory mid-flight.`,
+            specs: `Max Deflection Rate: ${window.HARDWARE_CONFIG?.actuator_max_slew_rate_deg_s ?? 60} deg / sec (DESIGN ASSUMPTION)\nActuator Torque: 1.8 Nm per fin | Canard Area: 0.0095 m^2\nSpin Decoupling: Precision Dual Ball Bearing Collar (15,000 RPM shell body vs 0 RPM nose)`
         },
         '3': {
             title: 'Node 3: Dual-Antenna Anti-Jam GNSS Receiver',
@@ -3729,14 +3780,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Slow visual spin for appeal
                 shellModel.spinningGroup.rotation.y += 0.06;
 
-                // Draw trajectory ribbon from history
+                // Draw trajectory ribbon from history (progressive trace while simulating)
                 if (engine.history && engine.history.length > 1) {
                     if (pathLine) {
                         scene.remove(pathLine);
                         if (pathLine.geometry) pathLine.geometry.dispose();
                         pathLine = null;
                     }
-                    const points = engine.history.map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
+                    const limit1 = (isSimulating && typeof engine.playbackIndex !== 'undefined')
+                        ? Math.max(2, engine.playbackIndex)
+                        : engine.history.length;
+                    const points = engine.history.slice(0, limit1).map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
                     const pathGeom = new THREE.BufferGeometry().setFromPoints(points);
                     pathLine = new THREE.Line(pathGeom, pathMaterial);
                     scene.add(pathLine);
@@ -3750,7 +3804,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (pathLine2.material) pathLine2.material.dispose();
                         pathLine2 = null;
                     }
-                    const points2 = engine2.history.map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
+                    const limit2 = (isSimulating && typeof engine2.playbackIndex !== 'undefined')
+                        ? Math.max(2, engine2.playbackIndex)
+                        : engine2.history.length;
+                    const points2 = engine2.history.slice(0, limit2).map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
                     const pathGeom2 = new THREE.BufferGeometry().setFromPoints(points2);
                     const pathMat2 = new THREE.LineBasicMaterial({ color: 0xff7800, linewidth: 3, transparent: true, opacity: 0.9 });
                     pathLine2 = new THREE.Line(pathGeom2, pathMat2);
