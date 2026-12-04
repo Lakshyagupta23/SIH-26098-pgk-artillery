@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=BUILD9">
+    <link rel="stylesheet" href="styles.css?v=BUILD11">
 
     <!-- KaTeX for crisp mathematical equations rendering — LOCAL -->
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
@@ -76,35 +76,50 @@
     <header>
 
         <div class="nav-container">
-            <div class="nav-top-row" style="display: flex; justify-content: space-between; align-items: center;">
-                <div class="brand-wrapper" style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem;">
-                    <h1 class="brand-title">AEGIS-155 PGK & FUZE SYSTEM</h1>
-                    <p class="brand-sub">Precision Guidance Kit & Multi-Mode Electronic Fuze for 155mm Artillery</p>
-                </div>
-                
-                <div class="header-badges" style="display: flex; gap: 0.5rem; align-items: center;">
-                    <span class="badge-cep-target">3D REDUCED-ORDER FLIGHT DYNAMICS MODEL</span>
+            <div class="nav-top-row">
+                <div class="brand-wrapper">
+                    <h1 class="brand-title">AEGIS-155 PGK &amp; FUZE SYSTEM</h1>
+                    <p class="brand-sub">Precision Guidance Kit &amp; Multi-Mode Electronic Fuze for 155mm Artillery</p>
                 </div>
 
-            <nav class="nav-tabs">
-                
+                <div class="header-badges">
+                    <span class="badge-sih">SIH #26098</span>
+                    <span class="badge-cep-target">3D RK4 + EKF DYNAMICS</span>
+                </div>
+
+                <div class="status-indicators">
+                    <button id="btn-generate-report" class="btn header-report-btn" type="button">
+                        GENERATE REPORT
+                    </button>
+                    <div class="status-pill">
+                        <div class="dot-indicator" id="status-gnss-dot"></div>
+                        <span id="status-gnss-text">GNSS: LOCK (12 SAT)</span>
+                    </div>
+                    <div class="status-pill">
+                        <div class="dot-indicator" id="status-esad-dot"></div>
+                        <span id="status-esad-text">ESAD: SAFE</span>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="nav-tabs" aria-label="Primary sections">
                 <!-- SIMULATION & ANALYSIS -->
                 <div class="nav-dropdown">
-                    <button class="nav-dropdown-btn">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
-                        Simulation & Analytics ▾
+                    <button class="nav-dropdown-btn" type="button">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                        Simulation &amp; Analytics ▾
                     </button>
                     <div class="nav-dropdown-content">
-                        <button class="tab-btn active" data-tab="tab-simulator">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <button class="tab-btn active" data-tab="tab-simulator" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                             Flight Simulator
                         </button>
-                        <button class="tab-btn" data-tab="tab-cep">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+                        <button class="tab-btn" data-tab="tab-cep" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
                             Monte Carlo CEP
                         </button>
-                        <button class="tab-btn" data-tab="tab-raw-data">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                        <button class="tab-btn" data-tab="tab-raw-data" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
                             Raw Data / Trajectory
                         </button>
                     </div>
@@ -112,21 +127,21 @@
 
                 <!-- EMBEDDED HARDWARE -->
                 <div class="nav-dropdown">
-                    <button class="nav-dropdown-btn">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+                    <button class="nav-dropdown-btn" type="button">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
                         Embedded Hardware ▾
                     </button>
                     <div class="nav-dropdown-content">
-                        <button class="tab-btn" data-tab="tab-hardware">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+                        <button class="tab-btn" data-tab="tab-hardware" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
                             PGK Assembly Architecture
                         </button>
-                        <button class="tab-btn" data-tab="tab-fuze">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        <button class="tab-btn" data-tab="tab-fuze" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                             Electronic Fuze Console
                         </button>
-                        <button class="tab-btn" data-tab="tab-telemetry">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <button class="tab-btn" data-tab="tab-telemetry" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                             Hardware Telemetry
                         </button>
                     </div>
@@ -134,29 +149,29 @@
 
                 <!-- SYSTEM DESIGN -->
                 <div class="nav-dropdown">
-                    <button class="nav-dropdown-btn">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                    <button class="nav-dropdown-btn" type="button">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
                         System Design ▾
                     </button>
                     <div class="nav-dropdown-content">
-                        <button class="tab-btn" data-tab="tab-architecture">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                        <button class="tab-btn" data-tab="tab-architecture" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
                             System Architecture
                         </button>
-                        <button class="tab-btn" data-tab="tab-requirements">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
+                        <button class="tab-btn" data-tab="tab-requirements" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
                             Requirements Center
                         </button>
-                        <button class="tab-btn" data-tab="tab-bom">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                            BOM & SWaP-C
+                        <button class="tab-btn" data-tab="tab-bom" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                            BOM &amp; SWaP-C
                         </button>
-                        <button class="tab-btn" data-tab="tab-assumptions">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <button class="tab-btn" data-tab="tab-assumptions" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             Model Assumptions
                         </button>
-                        <button class="tab-btn" data-tab="tab-version">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                        <button class="tab-btn" data-tab="tab-version" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                             System Version
                         </button>
                     </div>
@@ -164,49 +179,34 @@
 
                 <!-- TESTING & VALIDATION -->
                 <div class="nav-dropdown">
-                    <button class="nav-dropdown-btn">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        Testing & Validation ▾
+                    <button class="nav-dropdown-btn" type="button">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Testing &amp; Validation ▾
                     </button>
                     <div class="nav-dropdown-content">
-                        <button class="tab-btn" data-tab="tab-credibility">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                        <button class="tab-btn" data-tab="tab-credibility" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                             Model Credibility
                         </button>
-                        <button class="tab-btn" data-tab="tab-validation">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <button class="tab-btn" data-tab="tab-validation" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             Validation Status
                         </button>
-                        <button class="tab-btn" data-tab="tab-test-center">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                        <button class="tab-btn" data-tab="tab-test-center" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
                             Test Center
                         </button>
-                        <button class="tab-btn" data-tab="tab-faults">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <button class="tab-btn" data-tab="tab-faults" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                             Fault Injection Lab
                         </button>
-                        <button class="tab-btn" data-tab="tab-audit">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <button class="tab-btn" data-tab="tab-audit" type="button">
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             Audit Log
                         </button>
                     </div>
                 </div>
             </nav>
-
-            <div class="status-indicators">
-                <button id="btn-generate-report" class="btn" style="padding: 4px 12px; font-size: 0.75rem; border-color: var(--accent-blue); color: var(--accent-blue);">
-                    📄 GENERATE REPORT
-                </button>
-                <div class="status-pill">
-                    <div class="dot-indicator" id="status-gnss-dot"></div>
-                    <span id="status-gnss-text">GNSS: LOCK (12 SAT)</span>
-                </div>
-                <div class="status-pill">
-                    <div class="dot-indicator" id="status-esad-dot"></div>
-                    <span id="status-esad-text">ESAD: SAFE</span>
-                </div>
-            </div>
-            </div> <!-- End nav-top-row -->
         </div>
     </header>
 
@@ -906,19 +906,19 @@
         <div id="tab-cep" class="tab-content">
             
             <!-- CEP Mode Selector -->
-            <div style="margin-bottom: 1.5rem; display: flex; align-items: center; gap: 1rem; background: rgba(0,0,0,0.2); padding: 1rem; border: 1px solid var(--border-steel); border-radius: var(--radius-md);">
+            <div class="cep-mode-bar">
                 <label for="cep-mode-select" style="color: var(--accent-cyan); font-weight: 600;">Analysis Mode:</label>
-                <select id="cep-mode-select" style="max-width: 350px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-steel); padding: 0.5rem; border-radius: 4px; font-family: var(--font-primary);">
+                <select id="cep-mode-select" style="max-width: 350px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-steel); padding: 0.5rem 0.75rem; border-radius: 5px; font-family: var(--font-primary);">
                     <option value="mode-mc">Monte Carlo Dispersion Test</option>
-                    <option value="mode-eb">Error Budget & Sensitivity</option>
+                    <option value="mode-eb">Error Budget &amp; Sensitivity</option>
                     <option value="mode-sweep">Parameter Sweep</option>
                 </select>
-                <span style="color: var(--text-dim); font-size: 0.85rem; margin-left: auto;">Select an analysis module to reduce layout density</span>
+                <span style="color: var(--text-dim); font-size: 0.82rem; margin-left: auto;">Stochastic 100-1000 round statistical CEP &amp; variance decomposition</span>
             </div>
 
             <!-- MONTE CARLO VIEW -->
             <div id="cep-view-mc" class="cep-view-section">
-            <div class="dashboard-grid">
+            <div class="mc-layout-grid">
                 <div class="panel-card">
                     <div class="panel-header">
                         <h2 class="panel-title">
@@ -1031,14 +1031,14 @@
                     </div>
                 </div>
 
-                <div class="panel-card" style="grid-column: span 2;">
+                <div class="panel-card">
                     <div class="panel-header">
                         <h2 class="panel-title">
-                            Target Grid Dispersion Map (24.0 km Target Zone)
+                            Target Grid Dispersion Map
                         </h2>
                     </div>
 
-                    <div class="canvas-wrapper" style="height: 420px;">
+                    <div class="canvas-wrapper" style="height: 460px;">
                         <canvas id="canvas-cep-heatmap"></canvas>
                     </div>
                 </div>
@@ -1048,8 +1048,8 @@
             <!-- ERROR BUDGET VIEW -->
             <div id="cep-view-eb" class="cep-view-section" style="display: none;">
             <!-- Error Budget & Sensitivity -->
-            <div class="dashboard-grid" style="margin-top: 1.25rem;">
-                <div class="panel-card" style="grid-column: span 3;">
+            <div class="eb-layout-grid">
+                <div class="panel-card">
                     <div class="panel-header">
                         <h2 class="panel-title">
                             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
@@ -1083,8 +1083,8 @@
             <!-- PARAMETER SWEEP VIEW -->
             <div id="cep-view-sweep" class="cep-view-section" style="display: none;">
             <!-- Parameter Sweep -->
-            <div class="dashboard-grid" style="margin-top: 1.25rem;">
-                <div class="panel-card" style="grid-column: span 3;">
+            <div class="eb-layout-grid">
+                <div class="panel-card">
                     <div class="panel-header">
                         <h2 class="panel-title">
                             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
@@ -2113,7 +2113,7 @@
     </footer>
 
     <!-- Application Script -->
-    <script type="module" src="js/main.js?v=BUILD9"></script>
+    <script type="module" src="js/main.js?v=BUILD11"></script>
     <!-- Report Preview Overlay -->
     <div id="report-preview-modal" class="report-preview-modal" role="dialog" aria-modal="true" aria-label="Technical Report Preview">
         <div class="report-preview-toolbar">

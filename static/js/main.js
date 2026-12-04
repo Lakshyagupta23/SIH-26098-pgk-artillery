@@ -940,6 +940,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const rect = canvasTraj.parentElement.getBoundingClientRect();
         canvasTraj.width = rect.width;
         canvasTraj.height = rect.height;
+        if (typeof drawTrajectoryCanvas === 'function') drawTrajectoryCanvas();
     }
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
@@ -1171,11 +1172,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ctxTraj.fill();
             }
 
-            ctxTraj.font = '9px "JetBrains Mono"';
+            ctxTraj.font = '10px "JetBrains Mono"';
             ctxTraj.fillStyle = '#00e5ff';
-            ctxTraj.fillText('>>> PGK GUIDED', 10, 16);
+            ctxTraj.fillText('>>> PGK GUIDED', Math.max(220, w - 125), 22);
             ctxTraj.fillStyle = '#ff7800';
-            ctxTraj.fillText('>>> UNGUIDED', 10, 28);
+            ctxTraj.fillText('>>> UNGUIDED', Math.max(220, w - 125), 36);
         }
     }
 
@@ -1601,6 +1602,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 engine.playbackIndex = 0;
                 
                 if (!engine2) engine2 = { playbackIndex: 0 };
+                else engine2.playbackIndex = 0;
                 engine2.history = data2.history;
                 engine2.state = data2.final_state;
 

@@ -187,6 +187,7 @@ def test_real_terrain_and_atmosphere_modes():
     mtn.launchElevationDeg = 14.0
     mtn.fuzeMode = "POINT_DETONATION"
     mtn.run_full_simulation(customPgk=True)
+    assert mtn.history[0].x == 0.0
     assert "TERRAIN RIDGE IMPACT" in mtn.state.detonationMode
     assert mtn.state.x < 14000.0
 
