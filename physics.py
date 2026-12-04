@@ -19,6 +19,140 @@ from config import HARDWARE_CONFIG
 from esad import ESAD, ESADState
 
 
+ENVIRONMENT_PRESETS = {
+    'PLAIN': {
+        'battery_altitude_m': 0.0,
+        'ambient_temp_c': 15.0,
+        'canopy_height_m': 0.0,
+        'wind_speed_x': 5.0,
+        'wind_speed_z': 3.0,
+        'latitude_deg': 21.5,
+        'description': 'Sea-level flat plains reference (15 C, rho0 1.225 kg/m3)',
+    },
+    'DESERT': {
+        'battery_altitude_m': 220.0,
+        'ambient_temp_c': 45.0,
+        'canopy_height_m': 0.0,
+        'wind_speed_x': 8.0,
+        'wind_speed_z': 6.0,
+        'latitude_deg': 26.9,
+        'description': 'Hot arid dunes (45 C, lower air density, Pokhran latitude)',
+    },
+    'MOUNTAIN': {
+        'battery_altitude_m': 3500.0,
+        'ambient_temp_c': -5.0,
+        'canopy_height_m': 0.0,
+        'wind_speed_x': 12.0,
+        'wind_speed_z': 9.0,
+        'latitude_deg': 34.2,
+        'description': 'High-altitude mountain ridges (3500 m MSL, thin air, ridge occlusion)',
+    },
+    'FOREST': {
+        'battery_altitude_m': 450.0,
+        'ambient_temp_c': 22.0,
+        'canopy_height_m': 22.0,
+        'wind_speed_x': 4.0,
+        'wind_speed_z': 3.0,
+        'latitude_deg': 27.5,
+        'description': 'Woodland hills with 22 m dense canopy (radar proximity clutter)',
+    },
+    'BORDER': {
+        'battery_altitude_m': 2800.0,
+        'ambient_temp_c': 2.0,
+        'canopy_height_m': 0.0,
+        'wind_speed_x': 14.0,
+        'wind_speed_z': 10.0,
+        'latitude_deg': 34.0,
+        'description': 'Rugged high-altitude border ridge with shear winds and EW risk',
+    },
+}
+
+
+def compute_terrain_height(x: float, z: float = 0.0, environment_type: str = 'PLAIN') -> float:
+    """Analytical terrain height relative to battery elevation (0 m at x=0)."""
+    env = (environment_type or 'PLAIN').upper()
+    if env == 'PLAIN' or x <= 0.0:
+        return 0.0
+
+    def _smoothstep(edge0: float, edge1: float, val: float) -> float:
+        t = max(0.0, min(1.0, (val - edge0) / (edge1 - edge0)))
+        return t * t * (3.0 - 2.0 * t)
+
+    u = max(0.0, x)
+    blend = _smoothstep(0.0, 1200.0, u)
+
+    if env == 'DESERT':
+        return blend * (
+            35.0 * math.sin(u / 1800.0) * math.cos(z / 1600.0)
+            + 18.0 * math.sin(u / 650.0 + 0.5)
+        )
+    if env == 'MOUNTAIN':
+        rise = 650.0 * min(1.0, u / 18000.0)
+        ridge1 = (
+            1850.0
+            * math.exp(-((u - 10500.0) ** 2) / (2.0 * (2300.0 ** 2)))
+            * (0.65 + 0.35 * math.cos(z / 2500.0))
+        )
+        ridge2 = 420.0 * math.sin(u / 2100.0) * math.cos(z / 2400.0) * _smoothstep(0.0, 2000.0, u)
+        return blend * (rise + ridge1 + ridge2)
+    if env == 'FOREST':
+        return blend * (
+            90.0 * math.sin(u / 2400.0) * math.cos(z / 2200.0)
+            + 40.0 * math.cos(u / 900.0 + z / 1100.0)
+        )
+    if env == 'BORDER':
+        border_slope = 500.0 * min(1.0, u / 20000.0)
+        ridge_mid = (
+            1650.0
+            * math.exp(-((u - 11000.0) ** 2) / (2.0 * (2400.0 ** 2)))
+            * (0.70 + 0.30 * math.sin(z / 2000.0))
+        )
+        crags = 260.0 * math.sin(u / 1400.0) * math.cos(z / 1700.0)
+        return blend * (border_slope + ridge_mid + crags)
+    return 0.0
+
+
+def apply_simulation_config(engine: "BallisticsEngine", params) -> None:
+    """Apply SimulationConfig / MonteCarloParams uniformly to a BallisticsEngine instance."""
+    engine.isPGKEnabled = params.is_pgk_enabled
+    engine.targetDistance = params.target_distance
+    engine.launchElevationDeg = params.launch_elevation_deg
+    engine.windSpeedX = params.wind_speed_x
+    engine.windSpeedZ = params.wind_speed_z
+    engine.latitudeDeg = params.latitude_deg
+    engine.firingAzimuthDeg = params.firing_azimuth_deg
+    engine.isWindShearEnabled = params.is_wind_shear_enabled
+    engine.windLowX = params.wind_low_x
+    engine.windMedX = params.wind_med_x
+    engine.windHighX = params.wind_high_x
+    engine.windLowZ = params.wind_low_z
+    engine.windMedZ = params.wind_med_z
+    engine.windHighZ = params.wind_high_z
+    engine.environmentType = getattr(params, 'environment_type', 'PLAIN')
+    engine.batteryAltitudeM = getattr(params, 'battery_altitude_m', 0.0)
+    engine.ambientTempC = getattr(params, 'ambient_temp_c', 15.0)
+    engine.canopyHeightM = getattr(params, 'canopy_height_m', 0.0)
+    engine.fuzeMode = params.fuze_mode
+    engine.fuzeDelayMs = params.fuze_delay_ms
+    engine.navigationMode = params.navigation_mode
+    engine.proximityHeight = params.proximity_height
+    engine.programmedFlightTime = params.programmed_flight_time
+    engine.initialSetbackG = getattr(params, 'initial_setback_g', 18450.0)
+    engine.initialSpinHz = getattr(params, 'initial_spin_hz', 260.0)
+    engine.targetAltitude = engine.get_terrain_height(engine.targetDistance, 0.0)
+
+    u = params.uncertainty
+    engine.isUncertaintyActive = u.is_active
+    engine.uncWind = u.wind_uncertainty_mps
+    engine.uncAngle = u.angle_uncertainty_deg
+    engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
+    engine.uncGnss = u.gnss_noise_m
+    engine.uncInsDrift = u.ins_drift_mps
+    engine.uncSensor = u.sensor_noise_m
+    engine.uncActuator = u.actuator_noise_deg
+    engine.uncTiming = u.timing_jitter_ms
+
+
 def _run_single_mc_iteration(kwargs):
     # Top-level function to allow multiprocessing Pickling
     iteration_seed = kwargs.get('iteration_seed', 42)
@@ -46,6 +180,13 @@ def _run_single_mc_iteration(kwargs):
     engine.navigationMode = kwargs.get('navigationMode', 'NORMAL')
     engine.proximityHeight = kwargs.get('proximityHeight', 12.0)
     engine.programmedFlightTime = kwargs.get('programmedFlightTime', 60.0)
+    engine.environmentType = kwargs.get('environmentType', 'PLAIN')
+    engine.batteryAltitudeM = kwargs.get('batteryAltitudeM', 0.0)
+    engine.ambientTempC = kwargs.get('ambientTempC', 15.0)
+    engine.canopyHeightM = kwargs.get('canopyHeightM', 0.0)
+    engine.initialSetbackG = kwargs.get('initialSetbackG', 18450.0)
+    engine.initialSpinHz = kwargs.get('initialSpinHz', 260.0)
+    engine.targetAltitude = engine.get_terrain_height(engine.targetDistance, 0.0)
     
     engine.isUncertaintyActive = kwargs.get('isUncertaintyActive', True)
     engine.uncGnss = kwargs.get('uncGnss', 4.0)
@@ -142,6 +283,10 @@ class BallisticsEngine:
         self.windHighZ = 10.0
 
         self.targetDistance = 24000
+        self.environmentType = 'PLAIN'
+        self.batteryAltitudeM = 0.0
+        self.ambientTempC = 15.0
+        self.canopyHeightM = 0.0
         self.targetAltitude = 0.0
         self.launchElevationDeg = 48.5
 
@@ -178,14 +323,24 @@ class BallisticsEngine:
         self.state = None
         self.history = []
 
+    def get_terrain_height(self, x, z=0.0):
+        return compute_terrain_height(x, z, getattr(self, 'environmentType', 'PLAIN'))
+
+    def get_local_temperature_k(self, altitude):
+        t_surf_k = max(216.65, getattr(self, 'ambientTempC', 15.0) + 273.15)
+        return max(216.65, t_surf_k - 0.0065 * altitude)
+
     def get_air_density(self, altitude):
-        altitude = max(altitude, 0)
-        T = max(216.65, 288.15 - 0.0065 * altitude)
-        P = 101325 * pow(T / 288.15, 5.2561)
-        return P / (self.R_air * T)
+        bat_alt = max(0.0, getattr(self, 'batteryAltitudeM', 0.0))
+        t_isa_bat = max(216.65, 288.15 - 0.0065 * bat_alt)
+        p_surf = 101325.0 * pow(t_isa_bat / 288.15, 5.2561)
+        t_surf_k = max(216.65, getattr(self, 'ambientTempC', 15.0) + 273.15)
+        t_local = max(216.65, t_surf_k - 0.0065 * altitude)
+        p_local = p_surf * pow(t_local / t_surf_k, 5.2561)
+        return p_local / (self.R_air * t_local)
 
     def get_drag_coefficient(self, speed, altitude):
-        T = max(216.65, 288.15 - 0.0065 * altitude)
+        T = self.get_local_temperature_k(altitude)
         speedOfSound = math.sqrt(self.gamma * self.R_air * T)
         mach = speed / speedOfSound
 
@@ -203,31 +358,33 @@ class BallisticsEngine:
 
     def simulate_range_for_mv(self, mv, angle):
         elevationRad = math.radians(angle)
-        x = 0
-        y = 5.0
+        x = 0.0
+        y = self.get_terrain_height(0.0, 0.0) + 5.0
+        target_alt = self.get_terrain_height(self.targetDistance, 0.0)
         vx = mv * math.cos(elevationRad)
         vy = mv * math.sin(elevationRad)
-        time = 0
+        time = 0.0
         dt = 0.04
-        
-        while y >= 0 and time < 120:
+
+        while (vy >= 0 or y >= target_alt) and time < 160.0 and y >= -500.0:
             speed = math.sqrt(vx * vx + vy * vy)
-            if speed < 1.0: break
-            
+            if speed < 1.0:
+                break
+
             rho = self.get_air_density(y)
             Cd = self.get_drag_coefficient(speed, y)
             qDyn = 0.5 * rho * speed * speed
             F_drag = qDyn * self.area * Cd
-            
+
             ax = -(F_drag / self.mass) * (vx / speed)
             ay = -self.g0 - (F_drag / self.mass) * (vy / speed)
-            
+
             vx += ax * dt
             vy += ay * dt
             x += vx * dt
             y += vy * dt
             time += dt
-            
+
         return x
 
     def solve_muzzle_velocity(self, targetDist, elevationAngle):
@@ -270,17 +427,20 @@ class BallisticsEngine:
         pgkOn = customPgk if customPgk is not None else self.isPGKEnabled
         setback_g = customSetbackG if customSetbackG is not None else self.initialSetbackG
         spin_hz = customSpinHz if customSpinHz is not None else self.initialSpinHz
+        self.targetAltitude = self.get_terrain_height(self.targetDistance, 0.0)
+        launch_ground_y = self.get_terrain_height(0.0, 0.0)
+        y0 = launch_ground_y + 5.0
         vx0 = v0 * math.cos(elevationRad)
         vy0 = v0 * math.sin(elevationRad)
 
         self.state = PhysicsState(
             time=0,
-            x=0, y=5.0, z=0,
+            x=0, y=y0, z=0,
             vx=vx0,
             vy=vy0,
             vz=0,
             speed=v0,
-            mach=v0 / math.sqrt(self.gamma * self.R_air * max(216.65, 288.15 - 0.0065 * 5.0)),
+            mach=v0 / math.sqrt(self.gamma * self.R_air * self.get_local_temperature_k(y0)),
             pitch=angle,
             yaw=0,
             spinRateHz=spin_hz,
@@ -289,10 +449,13 @@ class BallisticsEngine:
             canardRollDeg=0,
             gForceAxial=setback_g,
             gnssLock=(self.navigationMode != 'DENIED'),
-            ekfStateX=0, ekfStateY=5.0, ekfStateZ=0,
+            ekfStateX=0, ekfStateY=y0, ekfStateZ=0,
             ekfVx=vx0, ekfVy=vy0, ekfVz=0,
             ekfCov=10.0,
             insDriftErrorX=0, insDriftErrorZ=0,
+            terrainY=launch_ground_y,
+            agl=y0 - launch_ground_y,
+            rhoLocal=self.get_air_density(y0),
             isArmed=False,
             esadState=ESADState.SAFE,
             flightEnded=False,
@@ -359,12 +522,14 @@ class BallisticsEngine:
         vRelZ = s.vz - currentWindZ
         speedRel = math.sqrt(vRelX**2 + vRelY**2 + vRelZ**2)
 
-        if speedRel < 1.0 or s.y < 0:
+        ground_y = self.get_terrain_height(s.x, s.z)
+
+        if speedRel < 1.0 or s.y < ground_y or (s.y <= ground_y and s.vy < 0):
             if not s.isArmed:
                 s.flightEnded = True
                 s.detonated = False
                 s.detonationMode = f"SAFE IMPACT (UNARMED DUD - ESAD {self.esad.state})"
-                s.detonationPoint = {'x': s.x, 'y': max(0, s.y), 'z': s.z}
+                s.detonationPoint = {'x': s.x, 'y': ground_y, 'z': s.z}
                 self.history.append(copy.deepcopy(s))
                 return s
 
@@ -399,8 +564,13 @@ class BallisticsEngine:
                 if not s.detonated:
                     s.detonated = True
                     s.flightEnded = True
-                    s.detonationMode = 'POINT_DETONATION (IMPACT)'
-                    s.detonationPoint = {'x': s.x, 'y': max(0, s.y), 'z': s.z}
+                    is_ridge_impact = (
+                        getattr(self, 'environmentType', 'PLAIN') in ('MOUNTAIN', 'BORDER')
+                        and s.x < (self.targetDistance - 500.0)
+                        and ground_y > 50.0
+                    )
+                    s.detonationMode = 'TERRAIN RIDGE IMPACT (POINT_DETONATION)' if is_ridge_impact else 'POINT_DETONATION (IMPACT)'
+                    s.detonationPoint = {'x': s.x, 'y': ground_y, 'z': s.z}
                 self.history.append(copy.deepcopy(s))
                 return s
 
@@ -466,7 +636,7 @@ class BallisticsEngine:
         else:
             s.gnssLock = False
 
-        if s.pgkActive and s.vy < 35.0 and s.y > 20:
+        if s.pgkActive and s.vy < 35.0 and (s.y - ground_y) > 20.0:
             dx = self.targetDistance - s.ekfStateX
             dy = self.targetAltitude - s.ekfStateY
             dz = 0 - s.ekfStateZ
@@ -559,11 +729,17 @@ class BallisticsEngine:
         s.isArmed = (s.esadState == ESADState.ARMED)
 
         uncSensor = getattr(self, 'uncSensor', 0.5) if getattr(self, 'isUncertaintyActive', True) else 0.0
-        sensedHeight = s.y + random.gauss(0, uncSensor)
+        post_ground_y = self.get_terrain_height(s.x, s.z)
+        canopy_offset = getattr(self, 'canopyHeightM', 0.0) if s.x > 300.0 else 0.0
+        effective_surface_y = post_ground_y + canopy_offset
+        sensedHeight = (s.y - effective_surface_y) + (random.gauss(0, uncSensor) if uncSensor > 0 else 0.0)
         if s.isArmed and self.fuzeMode == 'PROXIMITY' and sensedHeight <= self.proximityHeight and s.vy < 0:
             s.detonated = True
             s.flightEnded = True
-            s.detonationMode = f"PROXIMITY AIRBURST (HoB: {self.proximityHeight}m)"
+            if canopy_offset > 1.0:
+                s.detonationMode = f"PROXIMITY CANOPY AIRBURST (HoB: {self.proximityHeight}m + {canopy_offset:.0f}m Canopy)"
+            else:
+                s.detonationMode = f"PROXIMITY AIRBURST (HoB: {self.proximityHeight}m)"
             s.detonationPoint = {'x': s.x, 'y': s.y, 'z': s.z}
             
         uncTiming = getattr(self, 'uncTiming', 2.0) if getattr(self, 'isUncertaintyActive', True) else 0.0
@@ -575,11 +751,14 @@ class BallisticsEngine:
             s.detonationPoint = {'x': s.x, 'y': s.y, 'z': s.z}
 
         s.speed = math.sqrt(s.vx**2 + s.vy**2 + s.vz**2)
-        s.mach = s.speed / math.sqrt(self.gamma * self.R_air * max(216.65, 288.15 - 0.0065 * s.y))
+        s.mach = s.speed / math.sqrt(self.gamma * self.R_air * self.get_local_temperature_k(s.y))
         s.spinRateHz = newSpinHz
         s.canardPitchDeg = canardP
         s.canardYawDeg = canardYw
         s.gForceAxial = gForceAxial
+        s.terrainY = post_ground_y
+        s.agl = s.y - post_ground_y
+        s.rhoLocal = self.get_air_density(s.y)
 
         # Save snapshot
         
@@ -669,6 +848,12 @@ class BallisticsEngine:
                 'navigationMode': getattr(self, 'navigationMode', 'NORMAL'),
                 'proximityHeight': getattr(self, 'proximityHeight', 12.0),
                 'programmedFlightTime': getattr(self, 'programmedFlightTime', 60.0),
+                'environmentType': getattr(self, 'environmentType', 'PLAIN'),
+                'batteryAltitudeM': getattr(self, 'batteryAltitudeM', 0.0),
+                'ambientTempC': getattr(self, 'ambientTempC', 15.0),
+                'canopyHeightM': getattr(self, 'canopyHeightM', 0.0),
+                'initialSetbackG': getattr(self, 'initialSetbackG', 18450.0),
+                'initialSpinHz': getattr(self, 'initialSpinHz', 260.0),
                 'isUncertaintyActive': is_unc,
                 'uncGnss': unc_gnss,
                 'uncInsDrift': unc_ins,

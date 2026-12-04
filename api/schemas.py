@@ -39,6 +39,10 @@ class SimulationConfig(BaseModel):
     wind_low_z: float = Field(default=0.0, ge=-100.0, le=100.0)
     wind_med_z: float = Field(default=0.0, ge=-100.0, le=100.0)
     wind_high_z: float = Field(default=0.0, ge=-100.0, le=100.0)
+    environment_type: Literal["PLAIN", "DESERT", "MOUNTAIN", "FOREST", "BORDER"] = "PLAIN"
+    battery_altitude_m: float = Field(default=0.0, ge=0.0, le=6000.0)
+    ambient_temp_c: float = Field(default=15.0, ge=-50.0, le=65.0)
+    canopy_height_m: float = Field(default=0.0, ge=0.0, le=60.0)
     fuze_mode: Literal["PROXIMITY", "TIME", "IMPACT", "DELAY"] = "PROXIMITY"
     fuze_delay_ms: float = Field(default=0.0, ge=0.0)
     navigation_mode: Literal["NORMAL", "DEGRADED", "DENIED"] = "NORMAL"

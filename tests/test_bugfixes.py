@@ -170,3 +170,66 @@ def test_monte_carlo_has_real_stochastic_dispersion_and_meets_cep_target():
     assert res["cepUnguided50"] != res["cepUnguided90"]
 
 
+def test_real_terrain_and_atmosphere_modes():
+    sea = BallisticsEngine()
+    sea.environmentType = "PLAIN"
+    sea.batteryAltitudeM = 0.0
+    sea.ambientTempC = 15.0
+
+    mtn = BallisticsEngine()
+    mtn.environmentType = "MOUNTAIN"
+    mtn.batteryAltitudeM = 3500.0
+    mtn.ambientTempC = -5.0
+    assert mtn.get_air_density(0.0) < sea.get_air_density(0.0) * 0.75
+
+    # Low-angle flat trajectory should collide with mountain ridge before 20km target
+    mtn.targetDistance = 20000.0
+    mtn.launchElevationDeg = 14.0
+    mtn.fuzeMode = "POINT_DETONATION"
+    mtn.run_full_simulation(customPgk=True)
+    assert "TERRAIN RIDGE IMPACT" in mtn.state.detonationMode
+    assert mtn.state.x < 14000.0
+
+    # Forest mode 22m canopy shifts radar proximity HoB upward above treetops
+    forest = BallisticsEngine()
+    forest.environmentType = "FOREST"
+    forest.batteryAltitudeM = 450.0
+    forest.ambientTempC = 22.0
+    forest.canopyHeightM = 22.0
+    forest.targetDistance = 20000.0
+    forest.fuzeMode = "PROXIMITY"
+    forest.proximityHeight = 12.0
+    forest.run_full_simulation(customPgk=True)
+    assert "CANOPY AIRBURST" in forest.state.detonationMode
+    ground_at_det = forest.get_terrain_height(forest.state.x, forest.state.z)
+    assert (forest.state.y - ground_at_det) > 25.0
+
+
+def test_api_environments_and_desert_simulation():
+    res_env = client.get("/api/environments")
+    assert res_env.status_code == 200
+    envs = res_env.json()["environments"]
+    assert {"PLAIN", "DESERT", "MOUNTAIN", "FOREST", "BORDER"}.issubset(envs.keys())
+
+    res_sim = client.post("/api/simulate", json={
+        "target_distance": 20000.0,
+        "launch_elevation_deg": 48.5,
+        "wind_speed_x": 8.0,
+        "wind_speed_z": 6.0,
+        "latitude_deg": 26.9,
+        "firing_azimuth_deg": 45.0,
+        "is_pgk_enabled": True,
+        "environment_type": "DESERT",
+        "battery_altitude_m": 220.0,
+        "ambient_temp_c": 45.0,
+        "canopy_height_m": 0.0,
+        "fuze_mode": "IMPACT",
+        "uncertainty": {"is_active": False},
+    })
+    assert res_sim.status_code == 200
+    data = res_sim.json()
+    assert data["environment"]["environment_type"] == "DESERT"
+    assert data["environment"]["surface_air_density_kg_m3"] < 1.15
+
+
+

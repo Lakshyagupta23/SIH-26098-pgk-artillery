@@ -56,7 +56,7 @@ export async function generateAndPrintReport() {
     const totalMass = bomItems.reduce((s, b) => s + (b.mass_g * b.quantity), 0);
     const bomRows = bomItems.map(b => `<tr>
         <td>${b.component_id}</td><td>${b.category}</td><td>${b.representative_part}</td>
-        <td>${b.supplier || "—"}</td><td style="text-align:center">${b.quantity}</td>
+        <td>${b.supplier || "-"}</td><td style="text-align:center">${b.quantity}</td>
         <td style="text-align:right">$${b.unit_cost?.toFixed(0)}</td>
         <td style="text-align:right">${b.mass_g}g</td>
         <td style="text-align:center">${b.confidence}</td>
@@ -77,10 +77,10 @@ export async function generateAndPrintReport() {
     const statusIcon = {"SIMULATED":"checkmark","DESIGN ESTIMATE":"circle","PENDING":"pending"};
     const rtmRows = reqItems.map(r => `<tr>
         <td style="white-space:nowrap">${r.id}</td><td>${r.name}</td>
-        <td>${r.threshold || "—"}</td>
-        <td style="text-align:center">${r.verification_method || "—"}</td>
+        <td>${r.threshold || "-"}</td>
+        <td style="text-align:center">${r.verification_method || "-"}</td>
         <td style="text-align:center"><strong>${r.status}</strong></td>
-        <td>${r.evidence?.map(e => e.reference_id).join(", ") || "—"}</td>
+        <td>${r.evidence?.map(e => e.reference_id).join(", ") || "-"}</td>
     </tr>`).join("");
 
     const testItems = (testData?.data || []);
@@ -88,10 +88,18 @@ export async function generateAndPrintReport() {
         <td style="white-space:nowrap">${t.id}</td><td>${t.date}</td>
         <td>${t.objective}</td>
         <td style="text-align:center">${t.status}</td>
-        <td>${t.observed || "—"}</td>
+        <td>${t.observed || "-"}</td>
     </tr>`).join("");
 
     const sysVer = versionData?.data || {};
+    const envState = window.ACTIVE_TERRAIN_STATE || {
+        environmentType: "PLAIN",
+        batteryAltitudeM: 0,
+        ambientTempC: 15,
+        canopyHeightM: 0,
+        surfaceAirDensity: 1.225,
+        targetAltitudeM: 0
+    };
     const today = new Date().toLocaleDateString("en-IN", {year:"numeric",month:"long",day:"numeric"});
 
     const provenance = `<div style="border-top:1px solid #ccc;margin-top:20px;padding-top:10px;font-size:0.7rem;color:#888;font-family:monospace;">
@@ -138,10 +146,11 @@ export async function generateAndPrintReport() {
     </div>
 
     <div class="page-break">
-        <h2>6. Simulation Assumptions</h2>
+        <h2>6. Simulation Assumptions &amp; Active Terrain Environment</h2>
         <ul>
-            <li>Projectile: 155mm M795 equivalent (43.5 kg, per SIMULATION_CONFIG). Atmosphere: US 1976 Standard. Drag: Mach-dependent Cd (cubic Hermite transonic spline).</li>
-            <li>Integration: 4th-Order Runge-Kutta (RK4) kinematics (0.04s single-shot / 0.10s Monte Carlo). Target ground plane: y = 0 m AGL.</li>
+            <li>Projectile: 155mm M795 equivalent (43.5 kg, per SIMULATION_CONFIG). Atmosphere: Site-adjusted ISA scaling from controllable Battery Altitude MSL (${Number(envState.batteryAltitudeM).toFixed(0)} m) and Ambient Temperature (${Number(envState.ambientTempC).toFixed(0)} C), giving surface air density ${Number(envState.surfaceAirDensity).toFixed(3)} kg/m3.</li>
+            <li>Active Terrain Profile: <strong>${envState.environmentType}</strong> (analytical height map h(x, z) shared identically between backend physics and 2D/3D visualizers; Target relative elevation: ${Number(envState.targetAltitudeM) >= 0 ? "+" : ""}${Number(envState.targetAltitudeM).toFixed(0)} m; Forest Canopy Height: ${Number(envState.canopyHeightM).toFixed(0)} m).</li>
+            <li>Integration: 4th-Order Runge-Kutta (RK4) kinematics (0.04s single-shot / 0.10s Monte Carlo) with Mach-dependent cubic Hermite transonic drag and real ridge collision / canopy proximity sensing.</li>
             <li>Coriolis &amp; Magnus: 3D Earth-rotation Coriolis cross-product plus simplified spin-proportional Magnus cross-drift. Wind Shear: 3-layer linear interpolation.</li>
             <li>ESAD &amp; Fuze Safety: Dual physical criteria (setback &gt;10,000g and spin &gt;150 Hz and t &gt;1.5s); unarmed rounds terminate as SAFE IMPACT (UNARMED DUD) without detonation.</li>
         </ul>

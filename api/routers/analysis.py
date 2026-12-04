@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from api.schemas import SimulationConfig
-from physics import BallisticsEngine
+from physics import BallisticsEngine, apply_simulation_config
 
 router = APIRouter(tags=["Analysis"])
 
@@ -30,22 +30,8 @@ async def sensitivity_contribution(params: SimulationConfig):
         # Helper to run a simulation with specific uncertainty
         def run_sim(config_overrides: dict[str, Any], runs=factor_runs):
             engine = BallisticsEngine()
-            # Base config
-            engine.isPGKEnabled = params.is_pgk_enabled
-            engine.targetDistance = params.target_distance
-            engine.launchElevationDeg = params.launch_elevation_deg
-            engine.windSpeedX = params.wind_speed_x
-            engine.windSpeedZ = params.wind_speed_z
-            engine.latitudeDeg = params.latitude_deg
-            engine.firingAzimuthDeg = params.firing_azimuth_deg
-            engine.isWindShearEnabled = params.is_wind_shear_enabled
-            engine.windLowX = params.wind_low_x
-            engine.windMedX = params.wind_med_x
-            engine.windHighX = params.wind_high_x
-            engine.windLowZ = params.wind_low_z
-            engine.windMedZ = params.wind_med_z
-            engine.windHighZ = params.wind_high_z
-            
+            apply_simulation_config(engine, params)
+
             engine.isUncertaintyActive = True
             
             # Start with all zero
@@ -163,23 +149,9 @@ async def sensitivity_sweep(req: SensitivityRequest):
         results = []
         for val in req.values:
             engine = BallisticsEngine()
-            # Base config
-            engine.isPGKEnabled = req.config.is_pgk_enabled
-            engine.targetDistance = req.config.target_distance
-            engine.launchElevationDeg = req.config.launch_elevation_deg
+            apply_simulation_config(engine, req.config)
             engine.isWindShearEnabled = False # Simplify for sweep
-            
-            # Map parameter
             engine.isUncertaintyActive = True
-            u = req.config.uncertainty
-            engine.uncWind = u.wind_uncertainty_mps
-            engine.uncAngle = u.angle_uncertainty_deg
-            engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
-            engine.uncGnss = u.gnss_noise_m
-            engine.uncInsDrift = u.ins_drift_mps
-            engine.uncSensor = u.sensor_noise_m
-            engine.uncActuator = u.actuator_noise_deg
-            engine.uncTiming = u.timing_jitter_ms
             
             override_mv = None
             if req.parameter == "uncGnss":
