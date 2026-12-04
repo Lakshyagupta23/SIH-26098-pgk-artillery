@@ -3,7 +3,7 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine from './physics.js';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js';
 import TacticalSoundEngine from './sound.js';
 import AegisCesiumGlobe from './cesium_globe.js?v=BUILD6c';
 import { TelemetryModule } from './telemetry.js';
@@ -56,6 +56,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 1. Initialize Physics Engine
     const engine = new BallisticsEngine();
+    const canvasCep = document.getElementById('canvas-cep-heatmap');
+    let drawTrajectoryCanvas = null;
     engine.programmedFlightTime = 60.0;
     engine.initialSetbackG = 18450.0;
     engine.initialSpinHz = 260.0;
@@ -330,6 +332,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         inputDistance.addEventListener('input', () => {
             valDistance.textContent = `${parseFloat(inputDistance.value).toFixed(1)} km`;
             engine.targetDistance = parseFloat(inputDistance.value) * 1000;
+            engine.targetAltitude = engine.getTerrainHeight(engine.targetDistance, 0);
+            updateAtmosphereReadout();
             if (typeof logTerminal === 'function' && typeof isSimulating !== 'undefined' && isSimulating) {
                 logTerminal(`[FCS] Target Distance updated to ${engine.targetDistance}m.`, 'info');
             }
@@ -580,25 +584,133 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // Vision Environment Filter Toggles (Daylight, FLIR Thermal, Desert Haze)
+    // Terrain & Atmosphere Physics Controls
+    const inputBatteryAlt = document.getElementById('input-battery-alt');
+    const valBatteryAlt = document.getElementById('val-battery-alt');
+    const inputAmbientTemp = document.getElementById('input-ambient-temp');
+    const valAmbientTemp = document.getElementById('val-ambient-temp');
+    const inputCanopyHeight = document.getElementById('input-canopy-height');
+    const valCanopyHeight = document.getElementById('val-canopy-height');
+    const valEnvTerrain = document.getElementById('val-env-terrain');
+    const valAirDensity = document.getElementById('val-air-density');
+    const valTargetElev = document.getElementById('val-target-elev');
+
+    function updateAtmosphereReadout() {
+        engine.targetAltitude = engine.getTerrainHeight(engine.targetDistance, 0);
+        const rho = engine.getSurfaceAirDensity();
+        if (valBatteryAlt) valBatteryAlt.textContent = `${engine.batteryAltitudeM.toFixed(0)} m`;
+        if (valAmbientTemp) valAmbientTemp.textContent = `${engine.ambientTempC.toFixed(0)} C`;
+        if (valCanopyHeight) valCanopyHeight.textContent = `${engine.canopyHeightM.toFixed(0)} m`;
+        if (valEnvTerrain) valEnvTerrain.textContent = engine.environmentType;
+        if (valAirDensity) valAirDensity.textContent = `${rho.toFixed(3)} kg/m3`;
+        if (valTargetElev) {
+            const sign = engine.targetAltitude >= 0 ? '+' : '';
+            valTargetElev.textContent = `${sign}${engine.targetAltitude.toFixed(0)} m`;
+        }
+        window.ACTIVE_TERRAIN_STATE = {
+            environmentType: engine.environmentType,
+            batteryAltitudeM: engine.batteryAltitudeM,
+            ambientTempC: engine.ambientTempC,
+            canopyHeightM: engine.canopyHeightM,
+            surfaceAirDensity: rho,
+            targetAltitudeM: engine.targetAltitude
+        };
+        if (typeof drawTrajectoryCanvas === 'function') drawTrajectoryCanvas();
+        if (typeof window.updateWebGLTerrainEnvironment === 'function') {
+            window.updateWebGLTerrainEnvironment(engine.environmentType);
+        }
+    }
+
+    if (inputBatteryAlt) {
+        inputBatteryAlt.addEventListener('input', () => {
+            engine.batteryAltitudeM = parseFloat(inputBatteryAlt.value);
+            updateAtmosphereReadout();
+        });
+    }
+    if (inputAmbientTemp) {
+        inputAmbientTemp.addEventListener('input', () => {
+            engine.ambientTempC = parseFloat(inputAmbientTemp.value);
+            updateAtmosphereReadout();
+        });
+    }
+    if (inputCanopyHeight) {
+        inputCanopyHeight.addEventListener('input', () => {
+            engine.canopyHeightM = parseFloat(inputCanopyHeight.value);
+            updateAtmosphereReadout();
+        });
+    }
+
+    // Terrain & Environment Mode Toggles (PLAIN, DESERT, MOUNTAIN, FOREST, BORDER) + FLIR overlay
     const envBtns = document.querySelectorAll('.env-btn');
+    const btnToggleFlir = document.getElementById('btn-toggle-flir');
     const canvasWrapper = document.getElementById('visualizer-canvas-wrapper');
+
     envBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             envBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            const envMode = btn.getAttribute('data-env');
+            const envMode = (btn.getAttribute('data-env') || 'PLAIN').toUpperCase();
+            const preset = ENVIRONMENT_PRESETS[envMode] || ENVIRONMENT_PRESETS.PLAIN;
+
+            engine.environmentType = envMode;
+            engine.batteryAltitudeM = preset.batteryAltitudeM;
+            engine.ambientTempC = preset.ambientTempC;
+            engine.canopyHeightM = preset.canopyHeightM;
+            engine.windSpeedX = preset.windSpeedX;
+            engine.windSpeedZ = preset.windSpeedZ;
+            engine.latitudeDeg = preset.latitudeDeg;
+
+            if (inputBatteryAlt) inputBatteryAlt.value = preset.batteryAltitudeM;
+            if (inputAmbientTemp) inputAmbientTemp.value = preset.ambientTempC;
+            if (inputCanopyHeight) inputCanopyHeight.value = preset.canopyHeightM;
+            if (inputWindX && valWindX) {
+                inputWindX.value = preset.windSpeedX;
+                valWindX.textContent = `${preset.windSpeedX >= 0 ? '+' : ''}${preset.windSpeedX.toFixed(1)} m/s`;
+            }
+            if (inputWindZ && valWindZ) {
+                inputWindZ.value = preset.windSpeedZ;
+                valWindZ.textContent = `${preset.windSpeedZ >= 0 ? '+' : ''}${preset.windSpeedZ.toFixed(1)} m/s`;
+            }
+            if (inputLatitude && valLatitude) {
+                inputLatitude.value = preset.latitudeDeg;
+                valLatitude.textContent = `${Math.abs(preset.latitudeDeg).toFixed(1)}° ${preset.latitudeDeg >= 0 ? 'N' : 'S'}`;
+            }
+
+            const highShear = (envMode === 'MOUNTAIN' || envMode === 'BORDER');
+            if (toggleWindShear && windShearControls) {
+                toggleWindShear.checked = highShear;
+                engine.isWindShearEnabled = highShear;
+                windShearControls.style.display = highShear ? 'flex' : 'none';
+            }
+
             if (canvasWrapper) {
-                canvasWrapper.classList.remove('flir-filter-active', 'duststorm-filter-active');
-                if (envMode === 'FLIR') {
-                    canvasWrapper.classList.add('flir-filter-active');
-                } else if (envMode === 'DUSTSTORM') {
-                    canvasWrapper.classList.add('duststorm-filter-active');
-                }
+                canvasWrapper.classList.remove('duststorm-filter-active');
+            }
+            if (window.aegisCesium && typeof window.aegisCesium.setSector === 'function') {
+                window.aegisCesium.setSector(envMode);
+            }
+
+            drawWindProfile();
+            updateAtmosphereReadout();
+
+            if (typeof logTerminal === 'function') {
+                logTerminal(`[ENV] Terrain set to ${envMode}: ${preset.description}`, 'info');
             }
             if (window.tacticalAudio) window.tacticalAudio.playLockPing();
         });
     });
+
+    if (btnToggleFlir) {
+        btnToggleFlir.addEventListener('click', () => {
+            const active = btnToggleFlir.classList.toggle('is-active');
+            if (canvasWrapper) {
+                canvasWrapper.classList.toggle('flir-filter-active', active);
+            }
+            if (window.tacticalAudio) window.tacticalAudio.playLockPing();
+        });
+    }
+
+    updateAtmosphereReadout();
 
     // Subassembly Component Selector Toggles (Tab 3 PGK Assembly)
     const componentBtns = document.querySelectorAll('.component-pill-btn');
@@ -833,7 +945,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     resizeCanvas();
     drawWindProfile();
 
-    let drawTrajectoryCanvas = function() {
+    drawTrajectoryCanvas = function() {
         if (!canvasTraj) return;
         const w = canvasTraj.width;
         const h = canvasTraj.height;
@@ -881,7 +993,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ctxTraj.fillStyle = '#06080D';
         ctxTraj.fillRect(0, 0, w, h);
 
-        const maxDist = 32000;
+        const maxDist = Math.max(32000, engine.targetDistance + 2000);
         const maxAlt = 14000;
         const paddingBottom = 40;
         const paddingLeft = 50;
@@ -912,15 +1024,71 @@ document.addEventListener('DOMContentLoaded', async () => {
             return { sx, sy };
         }
 
-        // Draw Ground baseline
-        const groundY = h - paddingBottom;
-        ctxTraj.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-        ctxTraj.lineWidth = 1.5;
-        ctxTraj.beginPath(); ctxTraj.moveTo(0, groundY); ctxTraj.lineTo(w, groundY); ctxTraj.stroke();
+        // Draw Real Terrain Cross-Section Silhouette h(x, 0) matching backend physics
+        const envType = (engine.environmentType || 'PLAIN').toUpperCase();
+        const terrainPalette = {
+            PLAIN: { fill: 'rgba(54, 84, 40, 0.25)', stroke: 'rgba(148, 163, 184, 0.4)' },
+            DESERT: { fill: 'rgba(212, 169, 106, 0.28)', stroke: '#e0bd80' },
+            MOUNTAIN: { fill: 'rgba(100, 116, 139, 0.42)', stroke: '#e2e8f0' },
+            FOREST: { fill: 'rgba(22, 101, 52, 0.35)', stroke: '#4ade80' },
+            BORDER: { fill: 'rgba(127, 29, 29, 0.28)', stroke: '#f59e0b' }
+        }[envType] || { fill: 'rgba(54, 84, 40, 0.25)', stroke: 'rgba(255, 255, 255, 0.2)' };
 
-        // Target Crosshair
-        const targetPt = worldToScreen(engine.targetDistance, engine.targetAltitude);
-        ctxTraj.strokeStyle = 'var(--tactical-red)';
+        ctxTraj.beginPath();
+        const firstG = worldToScreen(0, engine.getTerrainHeight(0, 0));
+        ctxTraj.moveTo(paddingLeft, h);
+        ctxTraj.lineTo(firstG.sx, firstG.sy);
+        const terrainPts = [];
+        for (let wx = 0; wx <= maxDist; wx += 250) {
+            const ty = engine.getTerrainHeight(wx, 0);
+            const pt = worldToScreen(wx, ty);
+            terrainPts.push({ wx, ty, sx: pt.sx, sy: pt.sy });
+            ctxTraj.lineTo(pt.sx, pt.sy);
+        }
+        ctxTraj.lineTo(w, h);
+        ctxTraj.closePath();
+        ctxTraj.fillStyle = terrainPalette.fill;
+        ctxTraj.fill();
+
+        ctxTraj.beginPath();
+        terrainPts.forEach((p, idx) => {
+            if (idx === 0) ctxTraj.moveTo(p.sx, p.sy);
+            else ctxTraj.lineTo(p.sx, p.sy);
+        });
+        ctxTraj.strokeStyle = terrainPalette.stroke;
+        ctxTraj.lineWidth = 1.8;
+        ctxTraj.stroke();
+
+        // Forest canopy line (K-band proximity radar reflection height)
+        if ((engine.canopyHeightM || 0) > 1.0) {
+            ctxTraj.save();
+            ctxTraj.setLineDash([4, 3]);
+            ctxTraj.beginPath();
+            terrainPts.forEach((p, idx) => {
+                const cPt = worldToScreen(p.wx, p.ty + (p.wx > 300 ? engine.canopyHeightM : 0));
+                if (idx === 0) ctxTraj.moveTo(cPt.sx, cPt.sy);
+                else ctxTraj.lineTo(cPt.sx, cPt.sy);
+            });
+            ctxTraj.strokeStyle = 'rgba(34, 197, 94, 0.75)';
+            ctxTraj.lineWidth = 1.2;
+            ctxTraj.stroke();
+            ctxTraj.restore();
+        }
+
+        // Environment summary overlay tag (top-left of 2D canvas)
+        ctxTraj.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        ctxTraj.font = '10px "JetBrains Mono"';
+        ctxTraj.fillText(
+            `ENV: ${envType} | ALT: ${engine.batteryAltitudeM.toFixed(0)}m | T: ${engine.ambientTempC.toFixed(0)}C | rho: ${engine.getSurfaceAirDensity().toFixed(3)} kg/m3`,
+            12,
+            h - 10
+        );
+
+        // Target Crosshair seated on terrain surface h(targetDistance, 0)
+        const tgtGroundAlt = engine.getTerrainHeight(engine.targetDistance, 0);
+        engine.targetAltitude = tgtGroundAlt;
+        const targetPt = worldToScreen(engine.targetDistance, tgtGroundAlt);
+        ctxTraj.strokeStyle = '#ff3344';
         ctxTraj.lineWidth = 1.5;
         ctxTraj.beginPath();
         ctxTraj.arc(targetPt.sx, targetPt.sy, 10, 0, Math.PI * 2);
@@ -928,7 +1096,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ctxTraj.moveTo(targetPt.sx, targetPt.sy - 15); ctxTraj.lineTo(targetPt.sx, targetPt.sy + 15);
         ctxTraj.stroke();
 
-        ctxTraj.fillStyle = 'var(--tactical-red)';
+        ctxTraj.fillStyle = '#ff3344';
         ctxTraj.font = '10px "JetBrains Mono"';
         ctxTraj.fillText(`TARGET: ${(engine.targetDistance / 1000).toFixed(1)} km`, targetPt.sx + 18, targetPt.sy - 5);
 
@@ -954,14 +1122,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ctxTraj.translate(headPt.sx, headPt.sy);
                 ctxTraj.rotate(-s.pitch * Math.PI / 180);
 
-                ctxTraj.fillStyle = 'var(--text-terminal)';
+                ctxTraj.fillStyle = '#f8fafc';
                 ctxTraj.beginPath();
                 ctxTraj.arc(8, 0, 3, -Math.PI / 2, Math.PI / 2);
                 ctxTraj.rect(-6, -3, 14, 6);
                 ctxTraj.fill();
 
                 if (engine.isPGKEnabled && Math.abs(s.canardPitchDeg) > 0.1) {
-                    ctxTraj.fillStyle = 'var(--tactical-amber)';
+                    ctxTraj.fillStyle = '#f59e0b';
                     ctxTraj.fillRect(1, -7, 1.5, 14);
                 }
                 ctxTraj.restore();
@@ -1291,6 +1459,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         tbody.innerHTML = html;
     }
 
+    function buildSimConfigPayload(pgkOverride = null) {
+        return {
+            target_distance: engine.targetDistance,
+            launch_elevation_deg: engine.launchElevationDeg,
+            wind_speed_x: engine.windSpeedX,
+            wind_speed_z: engine.windSpeedZ,
+            latitude_deg: engine.latitudeDeg,
+            firing_azimuth_deg: engine.firingAzimuthDeg,
+            is_pgk_enabled: pgkOverride !== null ? pgkOverride : engine.isPGKEnabled,
+            is_wind_shear_enabled: engine.isWindShearEnabled,
+            wind_low_x: engine.windLowX,
+            wind_med_x: engine.windMedX,
+            wind_high_x: engine.windHighX,
+            wind_low_z: engine.windLowZ || 0.0,
+            wind_med_z: engine.windMedZ || 0.0,
+            wind_high_z: engine.windHighZ || 0.0,
+            environment_type: engine.environmentType || 'PLAIN',
+            battery_altitude_m: engine.batteryAltitudeM ?? 0.0,
+            ambient_temp_c: engine.ambientTempC ?? 15.0,
+            canopy_height_m: engine.canopyHeightM ?? 0.0,
+            fuze_mode: engine.fuzeMode,
+            fuze_delay_ms: engine.fuzeDelayMs || 0.0,
+            navigation_mode: engine.navigationMode || "NORMAL",
+            proximity_height: engine.proximityHeight || 12.0,
+            programmed_flight_time: engine.programmedFlightTime || 60.0,
+            initial_setback_g: engine.initialSetbackG ?? 18450.0,
+            initial_spin_hz: engine.initialSpinHz ?? 260.0
+        };
+    }
+
     if (btnFireSim) {
         btnFireSim.addEventListener('click', async () => {
             if (animFrameId) cancelAnimationFrame(animFrameId);
@@ -1305,34 +1503,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             startFlightAudio();
             
             try {
-                const payload = {
-                    target_distance: engine.targetDistance,
-                    launch_elevation_deg: engine.launchElevationDeg,
-                    wind_speed_x: engine.windSpeedX,
-                    wind_speed_z: engine.windSpeedZ,
-                    latitude_deg: engine.latitudeDeg,
-                    firing_azimuth_deg: engine.firingAzimuthDeg,
-                    is_pgk_enabled: engine.isPGKEnabled,
-                    is_wind_shear_enabled: engine.isWindShearEnabled,
-                    wind_low_x: engine.windLowX,
-                    wind_med_x: engine.windMedX,
-                    wind_high_x: engine.windHighX,
-                    wind_low_z: engine.windLowZ || 0.0,
-                    wind_med_z: engine.windMedZ || 0.0,
-                    wind_high_z: engine.windHighZ || 0.0,
-                    fuze_mode: engine.fuzeMode,
-                    fuze_delay_ms: engine.fuzeDelayMs || 0.0,
-                    navigation_mode: engine.navigationMode || "NORMAL",
-                    proximity_height: engine.proximityHeight || 12.0,
-                    programmed_flight_time: engine.programmedFlightTime || 60.0,
-                    initial_setback_g: engine.initialSetbackG ?? 18450.0,
-                    initial_spin_hz: engine.initialSpinHz ?? 260.0
-                };
+                const payload = buildSimConfigPayload();
                 const res = await fetch('/api/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 const data = await res.json();
                 engine.history = data.history;
                 engine.state = data.final_state;
                 engine.playbackIndex = 0;
+                if (data.environment) {
+                    logTerminal(`[ENV] ${data.environment.environment_type} | Alt: ${data.environment.battery_altitude_m}m MSL | rho=${data.environment.surface_air_density_kg_m3} kg/m3 | Solved MV=${data.environment.solved_muzzle_velocity_mps} m/s | Target Elev=${data.environment.target_altitude_m}m`, 'info');
+                }
                 if (typeof populateRawDataTable === 'function') populateRawDataTable();
                 stepAnimationLoop();
             } catch (e) {
@@ -1406,30 +1585,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             logTerminal('[COMP] Dual-fire comparison mode engaged. Firing PGK-guided and unguided shells simultaneously.', 'warn');
             
             try {
-                const payload1 = {
-                    target_distance: engine.targetDistance,
-                    launch_elevation_deg: engine.launchElevationDeg,
-                    wind_speed_x: engine.windSpeedX,
-                    wind_speed_z: engine.windSpeedZ,
-                    latitude_deg: engine.latitudeDeg,
-                    firing_azimuth_deg: engine.firingAzimuthDeg,
-                    is_pgk_enabled: true,
-                    is_wind_shear_enabled: engine.isWindShearEnabled,
-                    wind_low_x: engine.windLowX,
-                    wind_med_x: engine.windMedX,
-                    wind_high_x: engine.windHighX,
-                    wind_low_z: engine.windLowZ || 0.0,
-                    wind_med_z: engine.windMedZ || 0.0,
-                    wind_high_z: engine.windHighZ || 0.0,
-                    fuze_mode: engine.fuzeMode,
-                    fuze_delay_ms: engine.fuzeDelayMs || 0.0,
-                    navigation_mode: engine.navigationMode || "NORMAL",
-                    proximity_height: engine.proximityHeight || 12.0,
-                    programmed_flight_time: engine.programmedFlightTime || 60.0,
-                    initial_setback_g: engine.initialSetbackG ?? 18450.0,
-                    initial_spin_hz: engine.initialSpinHz ?? 260.0
-                };
-                const payload2 = { ...payload1, is_pgk_enabled: false };
+                const payload1 = buildSimConfigPayload(true);
+                const payload2 = buildSimConfigPayload(false);
                 
                 const [res1, res2] = await Promise.all([
                     fetch('/api/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload1) }),
@@ -1446,8 +1603,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!engine2) engine2 = { playbackIndex: 0 };
                 engine2.history = data2.history;
                 engine2.state = data2.final_state;
-                engine2.history.forEach(pt => pt.z -= 50);
-                engine2.state.z -= 50;
+
+                if (data1.environment) {
+                    logTerminal(`[ENV] ${data1.environment.environment_type} | rho=${data1.environment.surface_air_density_kg_m3} kg/m3 | Solved MV=${data1.environment.solved_muzzle_velocity_mps} m/s | Target Elev=${data1.environment.target_altitude_m}m`, 'info');
+                }
                 
                 stepAnimationLoop();
             } catch (e) {
@@ -1776,12 +1935,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (viewMode === '2D') {
                         const w = canvasTraj.width;
                         const h = canvasTraj.height;
-                        const maxDist = 32000;
+                        const maxDist = Math.max(32000, engine.targetDistance + 2000);
                         const maxAlt = 14000;
                         const paddingBottom = 40;
                         const paddingLeft = 50;
                         const sx = paddingLeft + (engine.state.x / maxDist) * (w - paddingLeft - 40);
-                        const sy = (h - paddingBottom) - (Math.max(0, engine.state.y) / maxAlt) * (h - paddingBottom - 40);
+                        const sy = (h - paddingBottom) - (engine.state.y / maxAlt) * (h - paddingBottom - 40);
                         detonationVFX = new ParticleSystem(sx, sy, engine.fuzeMode);
                     }
                 } else {
@@ -2094,8 +2253,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // 7. Monte Carlo CEP Target Heatmap
-    const canvasCep = document.getElementById('canvas-cep-heatmap');
+    // 7. Monte Carlo CEP Target Heatmap (canvasCep hoisted above to prevent TDZ)
     const btnRunMonteCarlo = document.getElementById('btn-run-montecarlo');
     const btnReplayMonteCarlo = document.getElementById('btn-replay-montecarlo');
     
@@ -2130,25 +2288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── P7: getMonteCarloParams ── Shared params builder for Sensitivity & Sweep ──
     function getMonteCarloParams() {
         return {
-            target_distance: engine.targetDistance,
-            launch_elevation_deg: engine.launchElevationDeg,
-            wind_speed_x: engine.windSpeedX,
-            wind_speed_z: engine.windSpeedZ,
-            latitude_deg: engine.latitudeDeg,
-            firing_azimuth_deg: engine.firingAzimuthDeg,
-            is_pgk_enabled: engine.isPGKEnabled,
-            is_wind_shear_enabled: engine.isWindShearEnabled,
-            wind_low_x: engine.windLowX || 0.0,
-            wind_med_x: engine.windMedX || 0.0,
-            wind_high_x: engine.windHighX || 0.0,
-            wind_low_z: engine.windLowZ || 0.0,
-            wind_med_z: engine.windMedZ || 0.0,
-            wind_high_z: engine.windHighZ || 0.0,
-            fuze_mode: engine.fuzeMode || 'PROXIMITY',
-            fuze_delay_ms: engine.fuzeDelayMs || 0.0,
-            navigation_mode: engine.navigationMode || "NORMAL",
-            proximity_height: engine.proximityHeight || 12.0,
-            programmed_flight_time: engine.programmedFlightTime || 60.0,
+            ...buildSimConfigPayload(),
             runs: 100,
             random_seed: Math.floor(Math.random() * 1000000),
             uncertainty: {
@@ -2626,27 +2766,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 const payload = {
+                    ...buildSimConfigPayload(),
                     runs: count,
                     random_seed: engine.monteCarloSeed,
-                    target_distance: engine.targetDistance,
-                    launch_elevation_deg: engine.launchElevationDeg,
-                    wind_speed_x: engine.windSpeedX,
-                    wind_speed_z: engine.windSpeedZ,
-                    latitude_deg: engine.latitudeDeg,
-                    firing_azimuth_deg: engine.firingAzimuthDeg,
-                    is_pgk_enabled: engine.isPGKEnabled,
-                    is_wind_shear_enabled: engine.isWindShearEnabled,
-                    wind_low_x: engine.windLowX || 0.0,
-                    wind_med_x: engine.windMedX || 0.0,
-                    wind_high_x: engine.windHighX || 0.0,
-                    wind_low_z: engine.windLowZ || 0.0,
-                    wind_med_z: engine.windMedZ || 0.0,
-                    wind_high_z: engine.windHighZ || 0.0,
-                    fuze_mode: engine.fuzeMode || 'PROXIMITY',
-                    fuze_delay_ms: engine.fuzeDelayMs || 0.0,
-                    navigation_mode: engine.navigationMode || "NORMAL",
-                    proximity_height: engine.proximityHeight || 12.0,
-                    programmed_flight_time: engine.programmedFlightTime || 60.0,
                     uncertainty: {
                         is_active: true,
                         wind_uncertainty_mps: parseFloat(document.getElementById('input-unc-wind')?.value || '1.5'),
@@ -3211,46 +3333,51 @@ document.addEventListener('DOMContentLoaded', async () => {
         horizonRing.position.y = 400;
         scene.add(horizonRing);
 
-        // BATTLEFIELD LAND TERRAIN
+        // BATTLEFIELD LAND TERRAIN (shared analytical elevation h(x, z) with Python backend)
         const groundGeom = new THREE.PlaneGeometry(80000, 60000, 160, 120);
-        const groundPos  = groundGeom.attributes.position;
-
-        for (let i = 0; i < groundPos.count; i++) {
-            const x = groundPos.getX(i);
-            const z = groundPos.getZ(i);
-            const distFrac = Math.min(1.0, Math.abs(x) / 35000);
-            const height =
-                Math.sin(x * 0.0001) * Math.cos(z * 0.00015) * 220 * distFrac +
-                Math.sin(x * 0.0003 + 0.8) * Math.sin(z * 0.00025) * 110 * distFrac +
-                Math.cos(x * 0.0007 + z * 0.0004) * 45 * distFrac;
-            groundPos.setY(i, height);
-        }
-        groundGeom.computeVertexNormals();
-
         const groundMat = new THREE.MeshStandardMaterial({
-            color: 0x365428, roughness: 0.88, metalness: 0.05
+            vertexColors: true, roughness: 0.88, metalness: 0.05
         });
         const groundMesh = new THREE.Mesh(groundGeom, groundMat);
         groundMesh.rotation.x = -Math.PI / 2;
-        groundMesh.position.set(35000, -8, 0);
+        groundMesh.position.set(35000, 0, 0);
         groundMesh.receiveShadow = true;
         scene.add(groundMesh);
 
-        // MOUNTAIN PEAKS
+        // Background mountain ring (enabled in MOUNTAIN & BORDER modes)
+        const mountainPeaksGroup = new THREE.Group();
         for (let m = 0; m < 22; m++) {
-            const mH = 1200 + Math.random() * 2800;
-            const mR = 800 + Math.random() * 900;
-            const mGeom = new THREE.ConeGeometry(mR, mH, 7 + Math.floor(Math.random() * 5));
-            const mMat  = new THREE.MeshStandardMaterial({ color: 0x2e422c, roughness: 0.92 });
+            const mH = 1400 + ((m * 373) % 2400);
+            const mR = 900 + ((m * 211) % 900);
+            const mGeom = new THREE.ConeGeometry(mR, mH, 7 + (m % 4));
+            const mMat  = new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.92 });
             const mMesh = new THREE.Mesh(mGeom, mMat);
             mMesh.position.set(
-                15000 + (Math.random() - 0.5) * 45000,
+                4000 + m * 1450,
                 mH / 2 - 150,
-                -12000 - Math.random() * 8000
+                (m % 2 === 0 ? -1 : 1) * (10000 + ((m * 613) % 8000))
             );
             mMesh.receiveShadow = true;
-            scene.add(mMesh);
+            mountainPeaksGroup.add(mMesh);
         }
+        scene.add(mountainPeaksGroup);
+
+        // 3D Forest Canopy Trees (InstancedMesh enabled in FOREST mode)
+        const treeCount = 480;
+        const treeGeom = new THREE.ConeGeometry(85, 1, 6);
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x1e5c2b, roughness: 0.9 });
+        const forestInstanced = new THREE.InstancedMesh(treeGeom, treeMat, treeCount);
+        const forestSeeds = [];
+        for (let t = 0; t < treeCount; t++) {
+            const tx = 800 + ((t * 977) % 29000);
+            const tz = (((t * 541) % 7000) - 3500);
+            forestSeeds.push({ x: tx, z: tz, scaleR: 0.7 + ((t * 37) % 60) / 100 });
+        }
+        scene.add(forestInstanced);
+
+        let activeSkyHex = 0x6b95c2;
+        let activeFogColor = 0x84a8cd;
+        let activeFogDensity = 0.000025;
 
         // 155mm HOWITZER GUN BATTERY (Origin X=0, Y=0, Z=0)
         const howitzerGroup = new THREE.Group();
@@ -3443,8 +3570,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 gunPivot.rotation.z = -(engine.launchElevationDeg * Math.PI / 180);
             }
 
-            targetGroup.position.set(engine.targetDistance, 2, 0);
-            bunkerMesh.position.set(engine.targetDistance, 50, 0);
+            const tgtGroundY = engine.getTerrainHeight(engine.targetDistance, 0);
+            targetGroup.position.set(engine.targetDistance, tgtGroundY + 2, 0);
+            bunkerMesh.position.set(engine.targetDistance, tgtGroundY + 50, 0);
 
             const tgtPulse = 0.85 + 0.15 * Math.sin(flightAnimTime * 3.5);
             targetRing1.material.opacity = 0.6 * tgtPulse;
@@ -3576,8 +3704,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
                 scene.rotation.set(0, 0, 0);
 
-                scene.fog = null;
-                renderer.setClearColor(0x6b95c2, 1.0);
+                scene.fog = new THREE.FogExp2(activeFogColor, activeFogDensity);
+                renderer.setClearColor(activeSkyHex, 1.0);
 
                 controls.enabled = true;
                 streakParticles.visible = false;
@@ -3710,6 +3838,114 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             renderer.render(scene, camera);
         };
+
+        window.updateWebGLTerrainEnvironment = function(envOverride = null) {
+            const env = (envOverride || engine.environmentType || 'PLAIN').toUpperCase();
+            const gPos = groundGeom.attributes.position;
+            const colors = new Float32Array(gPos.count * 3);
+            const c = new THREE.Color();
+
+            for (let i = 0; i < gPos.count; i++) {
+                const px = gPos.getX(i);
+                const py = gPos.getY(i);
+                const worldX = px + 35000;
+                const worldZ = -py;
+                const h = engine.getTerrainHeight(worldX, worldZ);
+                // PlaneGeometry rotated -90 deg about X maps local +Z to world +Y
+                gPos.setZ(i, h);
+
+                if (env === 'DESERT') {
+                    const crest = Math.max(0, Math.min(1, (h + 45) / 90));
+                    c.setRGB(0.72 + crest * 0.16, 0.56 + crest * 0.16, 0.34 + crest * 0.14);
+                } else if (env === 'MOUNTAIN') {
+                    if (h > 900) {
+                        c.setRGB(0.88, 0.92, 0.97); // snow cap
+                    } else if (h > 450) {
+                        c.setRGB(0.45, 0.49, 0.55); // alpine granite
+                    } else {
+                        c.setRGB(0.28, 0.34, 0.32); // lower valley
+                    }
+                } else if (env === 'FOREST') {
+                    const ridge = Math.max(0, Math.min(1, (h + 100) / 220));
+                    c.setRGB(0.11 + ridge * 0.08, 0.24 + ridge * 0.14, 0.10 + ridge * 0.06);
+                } else if (env === 'BORDER') {
+                    if (h > 850) {
+                        c.setRGB(0.78, 0.82, 0.88);
+                    } else if (worldX > 10500 && worldX < 12500) {
+                        c.setRGB(0.48, 0.32, 0.32); // contested sector ridge tint
+                    } else {
+                        c.setRGB(0.26, 0.30, 0.36);
+                    }
+                } else {
+                    c.setRGB(0.21, 0.33, 0.16);
+                }
+                colors[i * 3] = c.r;
+                colors[i * 3 + 1] = c.g;
+                colors[i * 3 + 2] = c.b;
+            }
+            gPos.needsUpdate = true;
+            groundGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            groundGeom.computeVertexNormals();
+
+            if (env === 'DESERT') {
+                activeSkyHex = 0xc9ab7e;
+                activeFogColor = 0xd6ba8e;
+                activeFogDensity = 0.000032;
+                tropoMat.color.setHex(0xb89668);
+                mountainPeaksGroup.visible = false;
+                forestInstanced.visible = false;
+            } else if (env === 'MOUNTAIN') {
+                activeSkyHex = 0x5d8fc2;
+                activeFogColor = 0x8db2d6;
+                activeFogDensity = 0.000018;
+                tropoMat.color.setHex(0x4676ab);
+                mountainPeaksGroup.visible = true;
+                forestInstanced.visible = false;
+            } else if (env === 'FOREST') {
+                activeSkyHex = 0x628fb0;
+                activeFogColor = 0x7da39e;
+                activeFogDensity = 0.000028;
+                tropoMat.color.setHex(0x4c7a96);
+                mountainPeaksGroup.visible = false;
+                forestInstanced.visible = true;
+                const canopyH = Math.max(8, (engine.canopyHeightM || 22) * 8.0);
+                const dummy = new THREE.Object3D();
+                for (let t = 0; t < treeCount; t++) {
+                    const seed = forestSeeds[t];
+                    const ty = engine.getTerrainHeight(seed.x, seed.z);
+                    dummy.position.set(seed.x, ty + canopyH * 0.5, seed.z);
+                    dummy.scale.set(seed.scaleR, canopyH, seed.scaleR);
+                    dummy.updateMatrix();
+                    forestInstanced.setMatrixAt(t, dummy.matrix);
+                }
+                forestInstanced.instanceMatrix.needsUpdate = true;
+            } else if (env === 'BORDER') {
+                activeSkyHex = 0x3b4d6b;
+                activeFogColor = 0x51607a;
+                activeFogDensity = 0.000024;
+                tropoMat.color.setHex(0x2f4363);
+                mountainPeaksGroup.visible = true;
+                forestInstanced.visible = false;
+            } else {
+                activeSkyHex = 0x6b95c2;
+                activeFogColor = 0x84a8cd;
+                activeFogDensity = 0.000022;
+                tropoMat.color.setHex(0x4878a8);
+                mountainPeaksGroup.visible = false;
+                forestInstanced.visible = false;
+            }
+
+            scene.background.setHex(activeSkyHex);
+            scene.fog = new THREE.FogExp2(activeFogColor, activeFogDensity);
+            renderer.setClearColor(activeSkyHex, 1.0);
+
+            const tgtAlt = engine.getTerrainHeight(engine.targetDistance, 0);
+            targetGroup.position.set(engine.targetDistance, tgtAlt + 2, 0);
+            bunkerMesh.position.set(engine.targetDistance, tgtAlt + 50, 0);
+            renderer.render(scene, camera);
+        };
+
+        window.updateWebGLTerrainEnvironment(engine.environmentType);
     }
 
     // Spawn viewers after DOM is ready

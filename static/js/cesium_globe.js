@@ -24,6 +24,38 @@ class AegisCesiumGlobe {
         this.shellEntity2 = null;
     }
 
+    setSector(envType) {
+        const env = (envType || 'PLAIN').toUpperCase();
+        if (env === 'MOUNTAIN' || env === 'BORDER') {
+            this.originLat = 34.1526;
+            this.originLon = 77.5771;
+            this.originAlt = env === 'MOUNTAIN' ? 3500 : 2800;
+        } else if (env === 'FOREST') {
+            this.originLat = 27.3000;
+            this.originLon = 93.8000;
+            this.originAlt = 450;
+        } else {
+            this.originLat = 27.0500;
+            this.originLon = 71.7500;
+            this.originAlt = env === 'DESERT' ? 220 : 0;
+        }
+        this.targetLon = this.originLon + 0.215;
+        this.targetLat = this.originLat;
+        if (this.viewer && this.isInitialized && typeof Cesium !== 'undefined') {
+            if (this.originMarker) {
+                this.originMarker.position = Cesium.Cartesian3.fromDegrees(this.originLon, this.originLat, this.originAlt + 500);
+            }
+            if (this.targetMarker) {
+                this.targetMarker.position = Cesium.Cartesian3.fromDegrees(this.targetLon, this.targetLat, this.originAlt + 500);
+            }
+            this.viewer.camera.flyTo({
+                destination: Cesium.Cartesian3.fromDegrees(this.originLon, this.originLat, 80000),
+                orientation: { heading: Cesium.Math.toRadians(0), pitch: Cesium.Math.toRadians(-75), roll: 0 },
+                duration: 1.2
+            });
+        }
+    }
+
     async init() {
         const container = document.getElementById(this.containerId);
 

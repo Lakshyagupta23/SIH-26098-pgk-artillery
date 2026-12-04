@@ -11,7 +11,7 @@ import version
 from api.schemas import MonteCarloParams
 from config import get_canonical_config_snapshot
 from database import get_db
-from physics import BallisticsEngine
+from physics import BallisticsEngine, apply_simulation_config
 from version import (
     BACKEND_VERSION,
     CAD_REVISION,
@@ -96,38 +96,8 @@ def create_job(params: MonteCarloParams, background_tasks: BackgroundTasks, db: 
         
         try:
             engine = BallisticsEngine()
-            engine.targetDistance = p.target_distance
-            engine.launchElevationDeg = p.launch_elevation_deg
-            engine.windSpeedX = p.wind_speed_x
-            engine.windSpeedZ = p.wind_speed_z
-            engine.latitudeDeg = p.latitude_deg
-            engine.firingAzimuthDeg = p.firing_azimuth_deg
-            engine.isWindShearEnabled = p.is_wind_shear_enabled
-            engine.windLowX = p.wind_low_x
-            engine.windMedX = p.wind_med_x
-            engine.windHighX = p.wind_high_x
-            engine.windLowZ = p.wind_low_z
-            engine.windMedZ = p.wind_med_z
-            engine.windHighZ = p.wind_high_z
-            engine.fuzeMode = p.fuze_mode
-            engine.fuzeDelayMs = p.fuze_delay_ms
-            engine.navigationMode = p.navigation_mode
-            engine.proximityHeight = p.proximity_height
-            engine.programmedFlightTime = p.programmed_flight_time
-            engine.initialSetbackG = p.initial_setback_g
-            engine.initialSpinHz = p.initial_spin_hz
-            
-            u = p.uncertainty
-            engine.isUncertaintyActive = u.is_active
-            engine.uncWind = u.wind_uncertainty_mps
-            engine.uncAngle = u.angle_uncertainty_deg
-            engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
-            engine.uncGnss = u.gnss_noise_m
-            engine.uncInsDrift = u.ins_drift_mps
-            engine.uncSensor = u.sensor_noise_m
-            engine.uncActuator = u.actuator_noise_deg
-            engine.uncTiming = u.timing_jitter_ms
-            
+            apply_simulation_config(engine, p)
+
             engine.random_seed = p.random_seed
             engine.runId = j_id
             
@@ -516,40 +486,8 @@ def create_sensitivity_job(params: MonteCarloParams, background_tasks: Backgroun
         
         try:
             engine = BallisticsEngine()
-            engine.targetDistance = p.target_distance
-            engine.launchElevationDeg = p.launch_elevation_deg
-            engine.windSpeedX = p.wind_speed_x
-            engine.windSpeedZ = p.wind_speed_z
-            engine.latitudeDeg = p.latitude_deg
-            engine.firingAzimuthDeg = p.firing_azimuth_deg
-            engine.isWindShearEnabled = p.is_wind_shear_enabled
-            engine.windLowX = p.wind_low_x
-            engine.windMedX = p.wind_med_x
-            engine.windHighX = p.wind_high_x
-            engine.windLowZ = p.wind_low_z
-            engine.windMedZ = p.wind_med_z
-            engine.windHighZ = p.wind_high_z
-            engine.fuzeMode = p.fuze_mode
-            engine.fuzeDelayMs = p.fuze_delay_ms
-            engine.navigationMode = p.navigation_mode
-            engine.proximityHeight = p.proximity_height
-            engine.programmedFlightTime = p.programmed_flight_time
-            engine.initialSetbackG = p.initial_setback_g
-            engine.initialSpinHz = p.initial_spin_hz
-            
-            u = p.uncertainty
-            engine.isUncertaintyActive = u.is_active
-            engine.uncWind = u.wind_uncertainty_mps
-            engine.uncAngle = u.angle_uncertainty_deg
-            engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
-            engine.uncGnss = u.gnss_noise_m
-            engine.uncInsDrift = u.ins_drift_mps
-            engine.uncSensor = u.sensor_noise_m
-            engine.uncActuator = u.actuator_noise_deg
-            engine.uncTiming = u.timing_jitter_ms
-            engine.initialSetbackG = p.initial_setback_g
-            engine.initialSpinHz = p.initial_spin_hz
-            
+            apply_simulation_config(engine, p)
+
             engine.random_seed = p.random_seed
             engine.runId = j_id
             

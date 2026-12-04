@@ -6,10 +6,16 @@ import random
 from fastapi import APIRouter
 
 from api.schemas import SimulationConfig
-from physics import BallisticsEngine
+from physics import ENVIRONMENT_PRESETS, BallisticsEngine, apply_simulation_config
 from version import CONFIG_VERSION, PHYSICS_VERSION
 
 router = APIRouter(tags=["Simulation"])
+
+
+@router.get("/environments", summary="Get Terrain & Environment Presets")
+async def get_environment_presets():
+    """Returns canonical terrain/atmosphere presets shared with the physics engine."""
+    return {"status": "success", "environments": ENVIRONMENT_PRESETS}
 
 @router.post("/simulate", summary="Run Synchronous Simulation")
 async def simulate(params: SimulationConfig):
@@ -35,40 +41,7 @@ async def simulate(params: SimulationConfig):
 
         # --- Build engine using same parameter flow as MC (P1-02 / P1-03) ---
         engine = BallisticsEngine()
-        engine.isPGKEnabled      = params.is_pgk_enabled
-        engine.targetDistance    = params.target_distance
-        engine.launchElevationDeg = params.launch_elevation_deg
-        engine.windSpeedX        = params.wind_speed_x
-        engine.windSpeedZ        = params.wind_speed_z
-        engine.latitudeDeg       = params.latitude_deg
-        engine.firingAzimuthDeg  = params.firing_azimuth_deg
-        engine.isWindShearEnabled = params.is_wind_shear_enabled
-        engine.windLowX  = params.wind_low_x
-        engine.windMedX  = params.wind_med_x
-        engine.windHighX = params.wind_high_x
-        engine.windLowZ  = params.wind_low_z
-        engine.windMedZ  = params.wind_med_z
-        engine.windHighZ = params.wind_high_z
-        engine.fuzeMode  = params.fuze_mode
-        engine.fuzeDelayMs = params.fuze_delay_ms
-        # Navigation mode (P1-05): NORMAL / DEGRADED / DENIED
-        engine.navigationMode = params.navigation_mode
-        engine.proximityHeight = params.proximity_height
-        engine.programmedFlightTime = params.programmed_flight_time
-        engine.initialSetbackG = params.initial_setback_g
-        engine.initialSpinHz = params.initial_spin_hz
-
-        # Uncertainty parameters (P1-03)
-        u = params.uncertainty
-        engine.isUncertaintyActive = u.is_active
-        engine.uncWind   = u.wind_uncertainty_mps
-        engine.uncAngle  = u.angle_uncertainty_deg
-        engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
-        engine.uncGnss   = u.gnss_noise_m
-        engine.uncInsDrift = u.ins_drift_mps
-        engine.uncSensor   = u.sensor_noise_m
-        engine.uncActuator = u.actuator_noise_deg
-        engine.uncTiming   = u.timing_jitter_ms
+        apply_simulation_config(engine, params)
 
         engine.init_flight()
 
@@ -99,6 +72,15 @@ async def simulate(params: SimulationConfig):
             "status": "success",
             "history": history_data,
             "final_state": final_state_data,
+            "environment": {
+                "environment_type": engine.environmentType,
+                "battery_altitude_m": engine.batteryAltitudeM,
+                "ambient_temp_c": engine.ambientTempC,
+                "canopy_height_m": engine.canopyHeightM,
+                "target_altitude_m": round(engine.targetAltitude, 2),
+                "surface_air_density_kg_m3": round(engine.get_air_density(0.0), 4),
+                "solved_muzzle_velocity_mps": round(engine.muzzleVelocity, 2),
+            },
             "provenance": {
                 "model_version": PHYSICS_VERSION,
                 "config_version": CONFIG_VERSION,
