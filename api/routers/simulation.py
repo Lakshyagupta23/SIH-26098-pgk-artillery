@@ -79,6 +79,7 @@ async def simulate(params: SimulationConfig):
                 "canopy_height_m": engine.canopyHeightM,
                 "target_altitude_m": round(engine.targetAltitude, 2),
                 "surface_air_density_kg_m3": round(engine.get_air_density(0.0), 4),
+                "effective_gravity_mps2": round(engine.get_gravity(0.0), 4),
                 "solved_muzzle_velocity_mps": round(engine.muzzleVelocity, 2),
             },
             "provenance": {

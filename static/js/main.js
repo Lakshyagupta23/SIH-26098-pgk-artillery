@@ -3,22 +3,22 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD15';
-import TacticalSoundEngine from './sound.js?v=BUILD15';
-import AegisCesiumGlobe from './cesium_globe.js?v=BUILD15';
-import { TelemetryModule } from './telemetry.js?v=BUILD15';
-import { FaultLabModule } from './faults.js?v=BUILD15';
-import { renderRequirements } from './requirements.js?v=BUILD15';
-import { renderTestCenter } from './test_center.js?v=BUILD15';
-import { renderBOM } from './bom.js?v=BUILD15';
-import { renderPowerBudget } from './power.js?v=BUILD15';
-import { renderSystemVersion } from './version.js?v=BUILD15';
-import { renderAuditLogs } from './audit.js?v=BUILD15';
-import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD15';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD16';
+import TacticalSoundEngine from './sound.js?v=BUILD16';
+import AegisCesiumGlobe from './cesium_globe.js?v=BUILD16';
+import { TelemetryModule } from './telemetry.js?v=BUILD16';
+import { FaultLabModule } from './faults.js?v=BUILD16';
+import { renderRequirements } from './requirements.js?v=BUILD16';
+import { renderTestCenter } from './test_center.js?v=BUILD16';
+import { renderBOM } from './bom.js?v=BUILD16';
+import { renderPowerBudget } from './power.js?v=BUILD16';
+import { renderSystemVersion } from './version.js?v=BUILD16';
+import { renderAuditLogs } from './audit.js?v=BUILD16';
+import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD16';
 
-import { generateAndPrintReport } from './report_generator.js?v=BUILD15';
-import { renderCredibilityCards } from './credibility.js?v=BUILD15';
-import { loadValidationSummary } from './validation.js?v=BUILD15';
+import { generateAndPrintReport } from './report_generator.js?v=BUILD16';
+import { renderCredibilityCards } from './credibility.js?v=BUILD16';
+import { loadValidationSummary } from './validation.js?v=BUILD16';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const btnGenerateReport = document.getElementById('btn-generate-report');
@@ -349,6 +349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 logTerminal(`[ENV] Wind (X) shifted to ${val} m/s. PGK Canards adjusting trajectory.`, 'info');
             }
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
 
@@ -360,6 +361,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (engine.isPGKEnabled && typeof logTerminal === 'function' && typeof isSimulating !== 'undefined' && isSimulating) {
                 logTerminal(`[ENV] Crosswind (Z) shifted to ${val} m/s. PGK Canards adjusting trajectory.`, 'info');
             }
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
 
@@ -393,6 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
             
             if (typeof logTerminal === 'function') {
                 logTerminal(`[ENV] Scenario loaded: ${selectScenario.options[selectScenario.selectedIndex].text}`, 'info');
@@ -418,6 +421,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             windShearControls.style.display = enabled ? 'flex' : 'none';
             playAudioTone(850, 'sine', 0.05);
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
     if (inputWindLow) {
@@ -426,6 +430,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             valWindLow.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)} m/s`;
             engine.windLowX = val;
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
     if (inputWindMed) {
@@ -434,6 +439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             valWindMed.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)} m/s`;
             engine.windMedX = val;
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
     if (inputWindHigh) {
@@ -442,6 +448,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             valWindHigh.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)} m/s`;
             engine.windHighX = val;
             drawWindProfile();
+            if (!isSimulating) drawTrajectoryCanvas();
         });
     }
 
@@ -451,47 +458,51 @@ document.addEventListener('DOMContentLoaded', async () => {
         const ctx = canvas.getContext('2d');
         const w = canvas.width, h = canvas.height;
         ctx.clearRect(0, 0, w, h);
-        
-        // Grid
-        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.beginPath();
-        ctx.moveTo(w/2, 0); ctx.lineTo(w/2, h);
+        ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
         ctx.stroke();
 
         const maxWind = 35;
-        const pts = [];
-        
-        // 0km, 4km, 8km, 12km
-        const altitudes = [0, 4000, 8000, 12000];
-        altitudes.forEach((alt, i) => {
-            let wind = 0;
-            if (!engine.isWindShearEnabled) wind = engine.windSpeedX;
-            else {
-                if (alt < 4000) wind = engine.windLowX;
-                else if (alt < 8000) wind = engine.windMedX;
-                else wind = engine.windHighX;
-            }
-            
-            const px = w/2 + (wind / maxWind) * (w/2);
-            const py = h - (alt / 12000) * h;
-            pts.push({px, py});
-        });
+        // Continuous linear interpolation matching backend physics._wind_at_altitude
+        const samples = [
+            { alt: 0, wind: engine.windSpeedX },
+            { alt: 4000, wind: engine.isWindShearEnabled ? engine.windLowX : engine.windSpeedX },
+            { alt: 8000, wind: engine.isWindShearEnabled ? engine.windMedX : engine.windSpeedX },
+            { alt: 12000, wind: engine.isWindShearEnabled ? engine.windHighX : engine.windSpeedX }
+        ];
+        const pts = samples.map(({ alt, wind }) => ({
+            px: w / 2 + (wind / maxWind) * (w / 2),
+            py: h - (alt / 12000) * h
+        }));
 
         ctx.strokeStyle = '#00e5ff';
         ctx.lineWidth = 2;
         ctx.beginPath();
         pts.forEach((p, i) => {
-            if (i===0) ctx.moveTo(p.px, p.py);
+            if (i === 0) ctx.moveTo(p.px, p.py);
             else ctx.lineTo(p.px, p.py);
         });
         ctx.stroke();
+
+        pts.forEach((p) => {
+            ctx.fillStyle = '#00e5ff';
+            ctx.beginPath();
+            ctx.arc(p.px, p.py, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        });
     }
 
-    // Coriolis UI Slider bindings
+    // Coriolis & Gravity UI Slider bindings
     const inputAzimuth = document.getElementById('input-azimuth');
     const valAzimuth = document.getElementById('val-azimuth');
     const inputLatitude = document.getElementById('input-latitude');
     const valLatitude = document.getElementById('val-latitude');
+    const toggleAutoGravity = document.getElementById('toggle-auto-gravity');
+    const inputGravity = document.getElementById('input-gravity');
+    const valGravity = document.getElementById('val-gravity');
+    const valSurfaceGravity = document.getElementById('val-surface-gravity');
 
     if (inputAzimuth) {
         inputAzimuth.addEventListener('input', () => {
@@ -504,9 +515,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             else if (val > 180 && val < 270) dir = 'SW';
             else if (val === 270) dir = 'W';
             else if (val > 270 && val < 360) dir = 'NW';
-            
+
             valAzimuth.textContent = `${val.toFixed(1)}° ${dir}`;
             engine.firingAzimuthDeg = val;
+            updateAtmosphereReadout();
         });
     }
 
@@ -516,6 +528,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             const hemisphere = val >= 0 ? 'N' : 'S';
             valLatitude.textContent = `${Math.abs(val).toFixed(1)}° ${hemisphere}`;
             engine.latitudeDeg = val;
+            updateAtmosphereReadout();
+        });
+    }
+
+    if (toggleAutoGravity && inputGravity) {
+        toggleAutoGravity.addEventListener('change', () => {
+            const auto = toggleAutoGravity.checked;
+            inputGravity.disabled = auto;
+            engine.gravityOverride = auto ? null : parseFloat(inputGravity.value);
+            updateAtmosphereReadout();
+        });
+    }
+
+    if (inputGravity) {
+        inputGravity.addEventListener('input', () => {
+            if (!toggleAutoGravity || !toggleAutoGravity.checked) {
+                engine.gravityOverride = parseFloat(inputGravity.value);
+                updateAtmosphereReadout();
+            }
         });
     }
 
@@ -598,11 +629,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     function updateAtmosphereReadout() {
         engine.targetAltitude = engine.getTerrainHeight(engine.targetDistance, 0);
         const rho = engine.getSurfaceAirDensity();
+        const gSurf = typeof engine.getSurfaceGravity === 'function' ? engine.getSurfaceGravity() : 9.80665;
         if (valBatteryAlt) valBatteryAlt.textContent = `${engine.batteryAltitudeM.toFixed(0)} m`;
         if (valAmbientTemp) valAmbientTemp.textContent = `${engine.ambientTempC.toFixed(0)} C`;
         if (valCanopyHeight) valCanopyHeight.textContent = `${engine.canopyHeightM.toFixed(0)} m`;
         if (valEnvTerrain) valEnvTerrain.textContent = engine.environmentType;
         if (valAirDensity) valAirDensity.textContent = `${rho.toFixed(3)} kg/m3`;
+        if (valSurfaceGravity) valSurfaceGravity.textContent = `${gSurf.toFixed(3)} m/s2`;
+        if (valGravity) {
+            valGravity.textContent = `${gSurf.toFixed(3)} m/s2${engine.gravityOverride !== null ? ' [OVR]' : ''}`;
+        }
+        if (inputGravity && toggleAutoGravity && toggleAutoGravity.checked) {
+            inputGravity.value = gSurf.toFixed(2);
+        }
         if (valTargetElev) {
             const sign = engine.targetAltitude >= 0 ? '+' : '';
             valTargetElev.textContent = `${sign}${engine.targetAltitude.toFixed(0)} m`;
@@ -613,8 +652,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             ambientTempC: engine.ambientTempC,
             canopyHeightM: engine.canopyHeightM,
             surfaceAirDensity: rho,
-            targetAltitudeM: engine.targetAltitude
+            surfaceGravity: gSurf,
+            targetAltitudeM: engine.targetAltitude,
+            firingAzimuthDeg: engine.firingAzimuthDeg
         };
+        if (window.aegisCesium && typeof window.aegisCesium.setFiringGeometry === 'function') {
+            window.aegisCesium.setFiringGeometry(engine.firingAzimuthDeg, engine.targetDistance, engine.targetAltitude);
+        }
         if (typeof drawTrajectoryCanvas === 'function') drawTrajectoryCanvas();
         if (typeof window.updateWebGLTerrainEnvironment === 'function') {
             window.updateWebGLTerrainEnvironment(engine.environmentType);
@@ -749,11 +793,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let isShellInJammingZone = false;
 
 
-    // Mouse control parameters for 3D trajectory view & 2D scrub inspection
-    let trajRotX = 0.25;
-    let trajRotY = -0.45;
-    let trajDragging = false;
-    let trajPrevX = 0, trajPrevY = 0;
+    // Mouse control state for 2D scrub inspection & 3D follow camera
     let trajHoverIdx = null;
     let follow3DCamera = true;
     const btnToggle3dCam = document.getElementById('btn-toggle-3d-cam');
@@ -811,27 +851,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!isSimulating) drawTrajectoryCanvas();
         }
     });
-
-    canvasTraj.addEventListener('mousedown', (e) => {
-        if (viewMode === '3D') {
-            trajDragging = true;
-            trajPrevX = e.clientX;
-            trajPrevY = e.clientY;
-        }
-    });
-    window.addEventListener('mousemove', (e) => {
-        if (trajDragging && viewMode === '3D') {
-            const dx = e.clientX - trajPrevX;
-            const dy = e.clientY - trajPrevY;
-            trajRotY += dx * 0.007;
-            trajRotX += dy * 0.007;
-            trajRotX = Math.max(-0.6, Math.min(0.6, trajRotX));
-            trajPrevX = e.clientX;
-            trajPrevY = e.clientY;
-            drawTrajectoryCanvas();
-        }
-    });
-    window.addEventListener('mouseup', () => { trajDragging = false; });
 
     const btnToggleCesium = document.getElementById('btn-toggle-cesium');
     const cesiumContainer = document.getElementById('cesium-container');
@@ -1027,15 +1046,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (canvas3DContainer) canvas3DContainer.style.display = 'none';
             if (cesiumContainer) cesiumContainer.style.display = 'block';
             if (window.aegisCesium) {
-                if (typeof window.aegisCesium.setTarget === 'function') {
+                if (typeof window.aegisCesium.setFiringGeometry === 'function') {
+                    window.aegisCesium.setFiringGeometry(engine.firingAzimuthDeg, engine.targetDistance, engine.targetAltitude);
+                } else if (typeof window.aegisCesium.setTarget === 'function') {
                     window.aegisCesium.setTarget(engine.targetDistance, engine.targetAltitude);
                 }
-                const limit1 = typeof engine.playbackIndex !== 'undefined' ? engine.playbackIndex : engine.history.length;
+                const limit1 = typeof engine.playbackIndex !== 'undefined' ? Math.min(engine.playbackIndex, (engine.history || []).length) : (engine.history || []).length;
                 const hist1 = engine.history ? engine.history.slice(0, Math.max(1, limit1)) : [];
                 
                 let hist2 = null;
                 if (typeof isComparisonMode !== 'undefined' && isComparisonMode && engine2 && engine2.history) {
-                    const limit2 = typeof engine2.playbackIndex !== 'undefined' ? engine2.playbackIndex : engine2.history.length;
+                    const limit2 = typeof engine2.playbackIndex !== 'undefined' ? Math.min(engine2.playbackIndex, engine2.history.length) : engine2.history.length;
                     hist2 = engine2.history.slice(0, Math.max(1, limit2));
                 }
                 
@@ -1176,11 +1197,45 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.restore();
         }
 
-        // Environment summary overlay tag (top-left of 2D canvas)
-        ctxTraj.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        // Altitude Wind-Shear & Headwind/Tailwind Layer Indicators (2D Canvas)
+        if (engine.isWindShearEnabled || Math.abs(engine.windSpeedX || 0) >= 0.5) {
+            const bands = engine.isWindShearEnabled
+                ? [
+                    { label: '8+km', alt: 9000, wx: engine.windHighX || 0 },
+                    { label: '4-8k', alt: 6000, wx: engine.windMedX || 0 },
+                    { label: '0-4k', alt: 2000, wx: engine.windLowX || 0 }
+                ]
+                : [{ label: 'SFC', alt: 2000, wx: engine.windSpeedX || 0 }];
+            ctxTraj.save();
+            ctxTraj.font = '8px "JetBrains Mono"';
+            bands.forEach((b) => {
+                const bPt = worldToScreen(0, b.alt);
+                if (bPt.sy < 22 || bPt.sy > h - 42) return;
+                const dir = b.wx >= 0 ? 1 : -1;
+                const len = Math.min(28, 6 + Math.abs(b.wx) * 0.9);
+                const ax = bPt.sx + 4;
+                const ex = ax + (dir > 0 ? len : -len);
+                ctxTraj.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+                ctxTraj.lineWidth = 1.4;
+                ctxTraj.beginPath();
+                ctxTraj.moveTo(ax, bPt.sy);
+                ctxTraj.lineTo(ex, bPt.sy);
+                ctxTraj.lineTo(ex - dir * 4, bPt.sy - 3);
+                ctxTraj.moveTo(ex, bPt.sy);
+                ctxTraj.lineTo(ex - dir * 4, bPt.sy + 3);
+                ctxTraj.stroke();
+                ctxTraj.fillStyle = 'rgba(148, 163, 184, 0.9)';
+                ctxTraj.fillText(`${b.label} ${b.wx >= 0 ? '+' : ''}${b.wx.toFixed(0)}m/s`, bPt.sx + 36, bPt.sy + 3);
+            });
+            ctxTraj.restore();
+        }
+
+        // Environment summary overlay tag (bottom-left of 2D canvas)
+        const gSurface2D = typeof engine.getSurfaceGravity === 'function' ? engine.getSurfaceGravity() : 9.807;
+        ctxTraj.fillStyle = 'rgba(226, 232, 240, 0.8)';
         ctxTraj.font = '10px "JetBrains Mono"';
         ctxTraj.fillText(
-            `ENV: ${envType} | ALT: ${engine.batteryAltitudeM.toFixed(0)}m | T: ${engine.ambientTempC.toFixed(0)}C | rho: ${engine.getSurfaceAirDensity().toFixed(3)} kg/m3`,
+            `ENV: ${envType} | ALT: ${engine.batteryAltitudeM.toFixed(0)}m | T: ${engine.ambientTempC.toFixed(0)}C | rho: ${engine.getSurfaceAirDensity().toFixed(3)} | g: ${gSurface2D.toFixed(3)}m/s2 | AZ: ${engine.firingAzimuthDeg.toFixed(0)}°`,
             12,
             h - 10
         );
@@ -1207,7 +1262,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.lineWidth = 2.0;
             ctxTraj.strokeStyle = engine.isPGKEnabled ? '#00e5ff' : '#ff5a00';
 
-            const limit = typeof engine.playbackIndex !== 'undefined' ? engine.playbackIndex : engine.history.length;
+            const limit = typeof engine.playbackIndex !== 'undefined'
+                ? Math.min(engine.playbackIndex, engine.history.length)
+                : engine.history.length;
             let apexPt = null;
             for (let i = 0; i < limit; i++) {
                 if (!apexPt || engine.history[i].y > apexPt.y) apexPt = engine.history[i];
@@ -1267,7 +1324,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.lineWidth = 2.0;
             ctxTraj.strokeStyle = 'rgba(255,150,0,0.75)';
             
-            const limit2 = typeof engine2.playbackIndex !== 'undefined' ? engine2.playbackIndex : engine2.history.length;
+            const limit2 = typeof engine2.playbackIndex !== 'undefined'
+                ? Math.min(engine2.playbackIndex, engine2.history.length)
+                : engine2.history.length;
             for (let i = 0; i < limit2; i++) {
                 const scr = worldToScreen(engine2.history[i].x, engine2.history[i].y);
                 if (i === 0) ctxTraj.moveTo(scr.sx, scr.sy);
@@ -1286,9 +1345,81 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             ctxTraj.font = '10px "JetBrains Mono"';
             ctxTraj.fillStyle = '#00e5ff';
-            ctxTraj.fillText('>>> PGK GUIDED', Math.max(220, w - 125), 22);
+            ctxTraj.fillText('>>> PGK GUIDED', Math.max(220, w - 305), 22);
             ctxTraj.fillStyle = '#ff7800';
-            ctxTraj.fillText('>>> UNGUIDED', Math.max(220, w - 125), 36);
+            ctxTraj.fillText('>>> UNGUIDED', Math.max(220, w - 305), 36);
+        }
+
+        // ---- Top-Down Crossrange Plan Inset (Z Lateral Drift from Coriolis & Crosswind) ----
+        if (w > 460 && h > 240) {
+            const boxW = 166;
+            const boxH = 74;
+            const boxX = w - boxW - 14;
+            const boxY = 12;
+            const midY = boxY + boxH / 2 + 4;
+            ctxTraj.save();
+            ctxTraj.fillStyle = 'rgba(8, 12, 22, 0.78)';
+            ctxTraj.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+            ctxTraj.lineWidth = 1;
+            ctxTraj.fillRect(boxX, boxY, boxW, boxH);
+            ctxTraj.strokeRect(boxX, boxY, boxW, boxH);
+
+            ctxTraj.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            ctxTraj.setLineDash([3, 3]);
+            ctxTraj.beginPath();
+            ctxTraj.moveTo(boxX + 8, midY);
+            ctxTraj.lineTo(boxX + boxW - 8, midY);
+            ctxTraj.stroke();
+            ctxTraj.setLineDash([]);
+
+            let maxAbsZ = 25;
+            const limit1Z = (engine.history && engine.history.length > 0)
+                ? (typeof engine.playbackIndex !== 'undefined' ? Math.min(engine.playbackIndex, engine.history.length) : engine.history.length)
+                : 0;
+            for (let i = 0; i < limit1Z; i++) {
+                maxAbsZ = Math.max(maxAbsZ, Math.abs(engine.history[i].z || 0));
+            }
+            const limit2Z = (typeof isComparisonMode !== 'undefined' && isComparisonMode && engine2 && engine2.history)
+                ? (typeof engine2.playbackIndex !== 'undefined' ? Math.min(engine2.playbackIndex, engine2.history.length) : engine2.history.length)
+                : 0;
+            for (let i = 0; i < limit2Z; i++) {
+                maxAbsZ = Math.max(maxAbsZ, Math.abs(engine2.history[i].z || 0));
+            }
+
+            const toPlanY = (zVal) => midY - (zVal / maxAbsZ) * (boxH * 0.34);
+            const toPlanX = (xVal) => boxX + 8 + Math.max(0, Math.min(1, xVal / maxDist)) * (boxW - 16);
+
+            if (limit2Z > 1) {
+                ctxTraj.strokeStyle = 'rgba(255, 140, 0, 0.82)';
+                ctxTraj.lineWidth = 1.4;
+                ctxTraj.beginPath();
+                for (let i = 0; i < limit2Z; i++) {
+                    const pt2 = engine2.history[i];
+                    const px = toPlanX(pt2.x), py = toPlanY(pt2.z || 0);
+                    if (i === 0) ctxTraj.moveTo(px, py);
+                    else ctxTraj.lineTo(px, py);
+                }
+                ctxTraj.stroke();
+            }
+
+            if (limit1Z > 1) {
+                ctxTraj.strokeStyle = engine.isPGKEnabled ? '#00e5ff' : '#ff5a00';
+                ctxTraj.lineWidth = 1.8;
+                ctxTraj.beginPath();
+                for (let i = 0; i < limit1Z; i++) {
+                    const pt1 = engine.history[i];
+                    const px = toPlanX(pt1.x), py = toPlanY(pt1.z || 0);
+                    if (i === 0) ctxTraj.moveTo(px, py);
+                    else ctxTraj.lineTo(px, py);
+                }
+                ctxTraj.stroke();
+            }
+
+            const lastZ = (limit1Z > 0 && engine.history[limit1Z - 1]) ? (engine.history[limit1Z - 1].z || 0) : 0;
+            ctxTraj.fillStyle = '#94a3b8';
+            ctxTraj.font = '8px "JetBrains Mono"';
+            ctxTraj.fillText(`TOP-DOWN Z (${lastZ >= 0 ? '+' : ''}${lastZ.toFixed(1)}m)`, boxX + 6, boxY + 11);
+            ctxTraj.restore();
         }
 
         // ---- 2D Interactive Scrub Crosshair & Sample Tooltip ----
@@ -1579,8 +1710,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         for (let i = 0; i < engine.history.length; i += stepSize) {
             const state = engine.history[i];
-            const v = state.speed;
-            const mach = state.mach;
+            const v = typeof state.speed === 'number'
+                ? state.speed
+                : Math.hypot(state.vx || 0, state.vy || 0, state.vz || 0);
+            const mach = typeof state.mach === 'number' ? state.mach : v / 340.0;
             
             html += `
                 <tr style="border-bottom: 1px solid var(--border-steel); background: ${i % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'transparent'};">
@@ -1597,8 +1730,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Ensure final state is added
         if (engine.history.length > 0) {
             const state = engine.history[engine.history.length - 1];
-            const v = state.speed;
-            const mach = state.mach;
+            const v = typeof state.speed === 'number'
+                ? state.speed
+                : Math.hypot(state.vx || 0, state.vy || 0, state.vz || 0);
+            const mach = typeof state.mach === 'number' ? state.mach : v / 340.0;
             html += `
                 <tr style="border-bottom: 1px solid var(--border-steel); background: rgba(0,229,255,0.1);">
                     <td style="padding: 0.5rem; color: var(--text-primary); font-family: var(--font-mono);">${state.time.toFixed(2)}</td>
@@ -1634,6 +1769,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             battery_altitude_m: engine.batteryAltitudeM ?? 0.0,
             ambient_temp_c: engine.ambientTempC ?? 15.0,
             canopy_height_m: engine.canopyHeightM ?? 0.0,
+            gravity_mps2: engine.gravityOverride !== null && engine.gravityOverride !== undefined ? engine.gravityOverride : null,
             fuze_mode: engine.fuzeMode,
             fuze_delay_ms: engine.fuzeDelayMs || 0.0,
             navigation_mode: engine.navigationMode || "NORMAL",
@@ -1665,7 +1801,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 engine.state = data.final_state;
                 engine.playbackIndex = 0;
                 if (data.environment) {
-                    logTerminal(`[ENV] ${data.environment.environment_type} | Alt: ${data.environment.battery_altitude_m}m MSL | rho=${data.environment.surface_air_density_kg_m3} kg/m3 | Solved MV=${data.environment.solved_muzzle_velocity_mps} m/s | Target Elev=${data.environment.target_altitude_m}m`, 'info');
+                    logTerminal(`[ENV] ${data.environment.environment_type} | Alt: ${data.environment.battery_altitude_m}m MSL | rho=${data.environment.surface_air_density_kg_m3} kg/m3 | g=${data.environment.effective_gravity_mps2 || 9.807} m/s2 | Solved MV=${data.environment.solved_muzzle_velocity_mps} m/s | Target Elev=${data.environment.target_altitude_m}m`, 'info');
                 }
                 if (typeof populateRawDataTable === 'function') populateRawDataTable();
                 stepAnimationLoop();
@@ -1689,7 +1825,43 @@ document.addEventListener('DOMContentLoaded', async () => {
             chartHistory = { alt: [], vel: [], g: [], canard: [] };
             stopFlightAudio();
             clearTerminal();
+            trajHoverIdx = null;
+            engine.playbackIndex = undefined;
             engine.initFlight();
+
+            const resetEsadLabels = {
+                'esad-step-3': '⏳ [LAUNCH EVENT DETECTED] PENDING',
+                'esad-step-4': '⏳ [SPIN CONFIRMATION] PENDING',
+                'esad-step-5': '⏳ [FLIGHT CONFIRMATION] PENDING',
+                'esad-step-6': '⏳ [SIMULATION-ARMED] PENDING',
+                'esad-step-7': '⏳ [EVENT DETECTION] PENDING',
+                'esad-step-8': '⏳ [EVENT LOGGED] PENDING'
+            };
+            Object.entries(resetEsadLabels).forEach(([id, label]) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.innerHTML = label;
+                    el.style.borderColor = 'var(--border-color)';
+                    el.style.color = 'var(--text-secondary)';
+                }
+            });
+            const statusText = document.getElementById('status-esad-text');
+            const statusDot = document.getElementById('status-esad-dot');
+            if (statusText) statusText.textContent = 'ESAD: SAFE';
+            if (statusDot) statusDot.style.background = 'var(--op-green)';
+            const pulseStatus = document.getElementById('fuze-pulse-status');
+            if (pulseStatus) {
+                pulseStatus.textContent = 'Bench Interlock: SAFE (Program fuze and arm via launch simulation before detonation pulse).';
+            }
+            const errEl = document.getElementById('telem-error');
+            if (errEl) {
+                errEl.textContent = '-- m';
+                errEl.style.color = '';
+            }
+            if (window.aegisCesium && typeof window.aegisCesium.reset === 'function') {
+                window.aegisCesium.reset();
+            }
+
             drawTrajectoryCanvas();
             updateTelemetryUI();
             drawTelemetryCharts();
@@ -1700,14 +1872,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnExportCsv) {
         btnExportCsv.addEventListener('click', () => {
             if (!engine.history || engine.history.length === 0) {
-                alert("No flight data to export. Run a simulation first.");
+                if (typeof logTerminal === 'function') {
+                    logTerminal('[EXPORT] No flight data to export. Run a simulation first.', 'warn');
+                }
                 return;
             }
             let csvContent = "data:text/csv;charset=utf-8,";
             csvContent += "Time_s,X_m,Y_m,Z_m,Speed_mps,Mach,Pitch_deg,Yaw_deg\n";
             engine.history.forEach(pt => {
-                const speed = pt.speed;
-                const mach = pt.mach;
+                const speed = typeof pt.speed === 'number'
+                    ? pt.speed
+                    : Math.hypot(pt.vx || 0, pt.vy || 0, pt.vz || 0);
+                const mach = typeof pt.mach === 'number' ? pt.mach : speed / 340.0;
                 csvContent += `${pt.time.toFixed(2)},${pt.x.toFixed(2)},${pt.y.toFixed(2)},${pt.z.toFixed(2)},${speed.toFixed(2)},${mach.toFixed(2)},${pt.pitch.toFixed(2)},${pt.yaw.toFixed(2)}\n`;
             });
             const encodedUri = encodeURI(csvContent);
@@ -3797,6 +3973,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         let pathLine = null;
         let pathLine2 = null;
+        let dropLines = null;
+
+        // 3D Terrain Range Reference Pillars (8km, 16km, 24km, 32km) seated on h(x, 0)
+        const rangeMarkerXs = [8000, 16000, 24000, 32000];
+        const rangeMarkersGroup = new THREE.Group();
+        const markerMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.45,
+            roughness: 0.4
+        });
+        const rangeBeacons = rangeMarkerXs.map((rx) => {
+            const pillarGeom = new THREE.CylinderGeometry(45, 75, 420, 8);
+            const pillar = new THREE.Mesh(pillarGeom, markerMat);
+            const ringGeom = new THREE.RingGeometry(110, 155, 24);
+            const ring = new THREE.Mesh(ringGeom, new THREE.MeshBasicMaterial({
+                color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.5
+            }));
+            ring.rotation.x = -Math.PI / 2;
+            const grp = new THREE.Group();
+            grp.add(pillar, ring);
+            grp.position.set(rx, 0, 0);
+            rangeMarkersGroup.add(grp);
+            return { rx, grp, pillar, ring };
+        });
+        scene.add(rangeMarkersGroup);
 
         // 3D EW Radar Threat Domes synchronized to radarEmitters
         const ewDomes = radarEmitters.map((em, idx) => {
@@ -4036,12 +4238,44 @@ document.addEventListener('DOMContentLoaded', async () => {
                         pathLine = null;
                     }
                     const limit1 = (isSimulating && typeof engine.playbackIndex !== 'undefined')
-                        ? Math.max(2, engine.playbackIndex)
+                        ? Math.min(engine.history.length, Math.max(2, engine.playbackIndex))
                         : engine.history.length;
                     const points = engine.history.slice(0, limit1).map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
                     const pathGeom = new THREE.BufferGeometry().setFromPoints(points);
                     pathLine = new THREE.Line(pathGeom, pathMaterial);
                     scene.add(pathLine);
+
+                    // Vertical terrain drop-curtain lines showing 3D height & lateral Z curve
+                    if (dropLines) {
+                        scene.remove(dropLines);
+                        if (dropLines.geometry) dropLines.geometry.dispose();
+                        dropLines = null;
+                    }
+                    const dropPts = [];
+                    const dropStep = Math.max(4, Math.floor(limit1 / 36));
+                    for (let i = 0; i < limit1; i += dropStep) {
+                        const pt = engine.history[i];
+                        const groundY = engine.getTerrainHeight(pt.x, pt.z);
+                        dropPts.push(new THREE.Vector3(pt.x, pt.y, pt.z));
+                        dropPts.push(new THREE.Vector3(pt.x, groundY, pt.z));
+                    }
+                    if (dropPts.length >= 2) {
+                        const dropGeom = new THREE.BufferGeometry().setFromPoints(dropPts);
+                        const dropMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 });
+                        dropLines = new THREE.LineSegments(dropGeom, dropMat);
+                        scene.add(dropLines);
+                    }
+                } else {
+                    if (pathLine) {
+                        scene.remove(pathLine);
+                        if (pathLine.geometry) pathLine.geometry.dispose();
+                        pathLine = null;
+                    }
+                    if (dropLines) {
+                        scene.remove(dropLines);
+                        if (dropLines.geometry) dropLines.geometry.dispose();
+                        dropLines = null;
+                    }
                 }
 
                 // Render Unguided comparison trajectory and 3D shell model in 3D overview mode
@@ -4053,7 +4287,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         pathLine2 = null;
                     }
                     const limit2 = (isSimulating && typeof engine2.playbackIndex !== 'undefined')
-                        ? Math.max(2, engine2.playbackIndex)
+                        ? Math.min(engine2.history.length, Math.max(2, engine2.playbackIndex))
                         : engine2.history.length;
                     const points2 = engine2.history.slice(0, limit2).map(pt => new THREE.Vector3(pt.x, pt.y, pt.z));
                     const pathGeom2 = new THREE.BufferGeometry().setFromPoints(points2);
@@ -4200,20 +4434,33 @@ document.addEventListener('DOMContentLoaded', async () => {
                 activeFogDensity = 0.000032;
                 tropoMat.color.setHex(0xb89668);
                 mountainPeaksGroup.visible = false;
-                forestInstanced.visible = false;
             } else if (env === 'MOUNTAIN') {
                 activeSkyHex = 0x5d8fc2;
                 activeFogColor = 0x8db2d6;
                 activeFogDensity = 0.000018;
                 tropoMat.color.setHex(0x4676ab);
                 mountainPeaksGroup.visible = true;
-                forestInstanced.visible = false;
             } else if (env === 'FOREST') {
                 activeSkyHex = 0x628fb0;
                 activeFogColor = 0x7da39e;
                 activeFogDensity = 0.000028;
                 tropoMat.color.setHex(0x4c7a96);
                 mountainPeaksGroup.visible = false;
+            } else if (env === 'BORDER') {
+                activeSkyHex = 0x3b4d6b;
+                activeFogColor = 0x51607a;
+                activeFogDensity = 0.000024;
+                tropoMat.color.setHex(0x2f4363);
+                mountainPeaksGroup.visible = true;
+            } else {
+                activeSkyHex = 0x6b95c2;
+                activeFogColor = 0x84a8cd;
+                activeFogDensity = 0.000022;
+                tropoMat.color.setHex(0x4878a8);
+                mountainPeaksGroup.visible = false;
+            }
+
+            if (env === 'FOREST' || (engine.canopyHeightM || 0) >= 6) {
                 forestInstanced.visible = true;
                 const canopyH = Math.max(8, (engine.canopyHeightM || 22) * 8.0);
                 const dummy = new THREE.Object3D();
@@ -4226,21 +4473,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     forestInstanced.setMatrixAt(t, dummy.matrix);
                 }
                 forestInstanced.instanceMatrix.needsUpdate = true;
-            } else if (env === 'BORDER') {
-                activeSkyHex = 0x3b4d6b;
-                activeFogColor = 0x51607a;
-                activeFogDensity = 0.000024;
-                tropoMat.color.setHex(0x2f4363);
-                mountainPeaksGroup.visible = true;
-                forestInstanced.visible = false;
             } else {
-                activeSkyHex = 0x6b95c2;
-                activeFogColor = 0x84a8cd;
-                activeFogDensity = 0.000022;
-                tropoMat.color.setHex(0x4878a8);
-                mountainPeaksGroup.visible = false;
                 forestInstanced.visible = false;
             }
+
+            rangeBeacons.forEach((b) => {
+                const by = engine.getTerrainHeight(b.rx, 0);
+                b.grp.position.set(b.rx, by, 0);
+                b.pillar.position.y = 210;
+                b.ring.position.y = 6;
+            });
 
             scene.background.setHex(activeSkyHex);
             scene.fog = new THREE.FogExp2(activeFogColor, activeFogDensity);

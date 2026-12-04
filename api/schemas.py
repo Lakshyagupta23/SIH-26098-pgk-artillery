@@ -43,6 +43,7 @@ class SimulationConfig(BaseModel):
     battery_altitude_m: float = Field(default=0.0, ge=0.0, le=6000.0)
     ambient_temp_c: float = Field(default=15.0, ge=-50.0, le=65.0)
     canopy_height_m: float = Field(default=0.0, ge=0.0, le=60.0)
+    gravity_mps2: float | None = Field(default=None, ge=1.0, le=25.0)
     fuze_mode: Literal["PROXIMITY", "TIME", "IMPACT", "DELAY"] = "PROXIMITY"
     fuze_delay_ms: float = Field(default=0.0, ge=0.0)
     navigation_mode: Literal["NORMAL", "DEGRADED", "DENIED"] = "NORMAL"

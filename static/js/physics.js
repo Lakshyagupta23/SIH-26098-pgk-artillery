@@ -142,6 +142,7 @@ class BallisticsEngine {
         this.batteryAltitudeM = 0.0;
         this.ambientTempC = 15.0;
         this.canopyHeightM = 0.0;
+        this.gravityOverride = null;
         this.targetAltitude = 0;       // meters relative to battery
         this.launchElevationDeg = 48.5;// degrees angle of fire
 
@@ -173,6 +174,20 @@ class BallisticsEngine {
         const pSurf = 101325.0 * Math.pow(tIsaBat / 288.15, 5.2561);
         const tSurfK = Math.max(216.65, (this.ambientTempC ?? 15.0) + 273.15);
         return pSurf / (this.R_air * tSurfK);
+    }
+
+    getSurfaceGravity() {
+        const R_earth = 6371000.0;
+        const batAlt = Math.max(0, this.batteryAltitudeM || 0);
+        const altScale = Math.pow(R_earth / (R_earth + batAlt), 2);
+        if (this.gravityOverride !== null && this.gravityOverride !== undefined && Number.isFinite(this.gravityOverride)) {
+            return this.gravityOverride * altScale;
+        }
+        const latRad = ((this.latitudeDeg ?? 21.5) * Math.PI) / 180;
+        const sLat = Math.sin(latRad);
+        const s2Lat = Math.sin(2 * latRad);
+        const gSurf = 9.780327 * (1 + 0.0053024 * sLat * sLat - 0.0000058 * s2Lat * s2Lat);
+        return gSurf * altScale;
     }
 
     // Initialize single shot flight state (UI reset only)
