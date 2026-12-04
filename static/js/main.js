@@ -3,22 +3,22 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD16';
-import TacticalSoundEngine from './sound.js?v=BUILD16';
-import AegisCesiumGlobe from './cesium_globe.js?v=BUILD16';
-import { TelemetryModule } from './telemetry.js?v=BUILD16';
-import { FaultLabModule } from './faults.js?v=BUILD16';
-import { renderRequirements } from './requirements.js?v=BUILD16';
-import { renderTestCenter } from './test_center.js?v=BUILD16';
-import { renderBOM } from './bom.js?v=BUILD16';
-import { renderPowerBudget } from './power.js?v=BUILD16';
-import { renderSystemVersion } from './version.js?v=BUILD16';
-import { renderAuditLogs } from './audit.js?v=BUILD16';
-import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD16';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD17';
+import TacticalSoundEngine from './sound.js?v=BUILD17';
+import AegisCesiumGlobe from './cesium_globe.js?v=BUILD17';
+import { TelemetryModule } from './telemetry.js?v=BUILD17';
+import { FaultLabModule } from './faults.js?v=BUILD17';
+import { renderRequirements } from './requirements.js?v=BUILD17';
+import { renderTestCenter } from './test_center.js?v=BUILD17';
+import { renderBOM } from './bom.js?v=BUILD17';
+import { renderPowerBudget } from './power.js?v=BUILD17';
+import { renderSystemVersion } from './version.js?v=BUILD17';
+import { renderAuditLogs } from './audit.js?v=BUILD17';
+import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD17';
 
-import { generateAndPrintReport } from './report_generator.js?v=BUILD16';
-import { renderCredibilityCards } from './credibility.js?v=BUILD16';
-import { loadValidationSummary } from './validation.js?v=BUILD16';
+import { generateAndPrintReport } from './report_generator.js?v=BUILD17';
+import { renderCredibilityCards } from './credibility.js?v=BUILD17';
+import { loadValidationSummary } from './validation.js?v=BUILD17';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const btnGenerateReport = document.getElementById('btn-generate-report');
@@ -143,20 +143,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     
     // 2. Tab Navigation Logic
+    document.querySelectorAll('.nav-dropdown').forEach(dd => {
+        dd.addEventListener('mouseleave', () => dd.classList.remove('nav-dropdown-dismissed'));
+    });
+
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            
+
+            const parentDropdown = btn.closest('.nav-dropdown');
+            if (parentDropdown) parentDropdown.classList.add('nav-dropdown-dismissed');
+
             const targetId = btn.getAttribute('data-tab');
             document.querySelectorAll('.tab-content').forEach(content => {
                 content.classList.remove('active');
             });
             document.getElementById(targetId).classList.add('active');
             document.body.setAttribute('data-active-tab', targetId);
-            
+
             if (targetId === 'tab-audit') {
                 renderAuditLogs();
+            } else if (targetId === 'tab-architecture' && typeof window.renderArchDiagram === 'function') {
+                window.renderArchDiagram(true);
             }
             
             // Resize canvases for the newly activated tab
@@ -2952,7 +2961,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const elRun = document.getElementById('cep-run-id');
                 if (elRun) elRun.textContent = (results.metadata.run_id || "--").substring(0, 8);
                 const elModel = document.getElementById('cep-model-version');
-                if (elModel) elModel.textContent = results.metadata.physics_version || "--";
+                if (elModel) elModel.textContent = results.metadata.physics_version || results.metadata.model_version || "--";
                 const elConfig = document.getElementById('cep-config-version');
                 if (elConfig) elConfig.textContent = (results.metadata.configuration_hash || "--").substring(0,8);
             }

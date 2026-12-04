@@ -31,7 +31,7 @@ export async function loadValidationSummary() {
             const linked = summary.reqs_with_evidence_link ?? summary.reqs_with_evidence ?? 0;
             const valEv = summary.validated_evidence_count ?? 0;
             const totEv = summary.total_evidence_records ?? 0;
-            countEvi.textContent = `${linked}/${total} links (${valEv}/${totEv} val.)`;
+            countEvi.textContent = `${linked}/${total} reqs (${valEv}/${totEv} ev. val.)`;
         }
 
         const countUnm = document.getElementById("count-unmet-critical");
