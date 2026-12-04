@@ -1564,3 +1564,110 @@ canvas {
     line-height: 1.5;
 }
 
+/* Report Preview Modal (screen-only overlay before saving/printing PDF) */
+.report-preview-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
+    background: rgba(5, 10, 18, 0.88);
+    backdrop-filter: blur(6px);
+    flex-direction: column;
+    align-items: center;
+    padding: 1.5rem;
+    overflow-y: auto;
+}
+
+.report-preview-modal.is-open {
+    display: flex;
+}
+
+.report-preview-toolbar {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    background: #0d1624;
+    border: 1px solid var(--border-steel);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.report-preview-title {
+    font-family: var(--font-data);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--op-cyan);
+    letter-spacing: 0.5px;
+}
+
+.report-preview-actions {
+    display: flex;
+    gap: 0.6rem;
+}
+
+.report-preview-paper {
+    width: 100%;
+    max-width: 900px;
+    background: #ffffff;
+    color: #111827;
+    border-radius: var(--radius-md);
+    padding: 2rem 2.5rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    font-family: 'Times New Roman', Times, serif;
+    line-height: 1.5;
+}
+
+.report-preview-paper h1,
+.report-preview-paper h2,
+.report-preview-paper h3 {
+    color: #111827;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.report-preview-paper h1 {
+    font-size: 1.8rem;
+    text-align: center;
+    border-bottom: 2px solid #111827;
+    padding-bottom: 0.5rem;
+}
+
+.report-preview-paper h2 {
+    font-size: 1.2rem;
+    margin-top: 1.5rem;
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 0.25rem;
+}
+
+.report-preview-paper table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.75rem 0;
+    font-size: 0.85rem;
+}
+
+.report-preview-paper th,
+.report-preview-paper td {
+    border: 1px solid #94a3b8;
+    padding: 0.45rem 0.6rem;
+    text-align: left;
+    color: #111827;
+}
+
+.report-preview-paper th {
+    background: #f1f5f9;
+    font-weight: 700;
+}
+
+@media print {
+    .report-preview-modal {
+        display: none !important;
+    }
+}
+

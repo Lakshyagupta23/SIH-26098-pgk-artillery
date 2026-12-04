@@ -124,6 +124,9 @@ def create_job(params: MonteCarloParams, background_tasks: BackgroundTasks, db: 
             engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
             engine.uncGnss = u.gnss_noise_m
             engine.uncInsDrift = u.ins_drift_mps
+            engine.uncSensor = u.sensor_noise_m
+            engine.uncActuator = u.actuator_noise_deg
+            engine.uncTiming = u.timing_jitter_ms
             
             engine.random_seed = p.random_seed
             engine.runId = j_id
@@ -541,6 +544,11 @@ def create_sensitivity_job(params: MonteCarloParams, background_tasks: Backgroun
             engine.uncMuzzle = u.muzzle_velocity_uncertainty_mps
             engine.uncGnss = u.gnss_noise_m
             engine.uncInsDrift = u.ins_drift_mps
+            engine.uncSensor = u.sensor_noise_m
+            engine.uncActuator = u.actuator_noise_deg
+            engine.uncTiming = u.timing_jitter_ms
+            engine.initialSetbackG = p.initial_setback_g
+            engine.initialSpinHz = p.initial_spin_hz
             
             engine.random_seed = p.random_seed
             engine.runId = j_id
