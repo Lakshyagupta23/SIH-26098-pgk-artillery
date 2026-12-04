@@ -82,7 +82,10 @@ export async function renderRequirements() {
 
         tr.innerHTML = `
             <td style="padding:0.6rem 0.75rem;color:var(--text-primary);font-family:var(--font-mono);white-space:nowrap;font-size:0.8rem;">${req.id}</td>
-            <td style="padding:0.6rem 0.75rem;color:var(--text-secondary);font-size:0.82rem;" ${descTitle}>${req.name}</td>
+            <td style="padding:0.6rem 0.75rem;color:var(--text-secondary);font-size:0.82rem;" ${descTitle}>
+                <div style="color:var(--text-primary);font-weight:500;">${req.name}</div>
+                <div style="color:var(--text-tertiary);font-size:0.73rem;margin-top:2px;line-height:1.4;">${req.description || ''}</div>
+            </td>
             <td style="padding:0.6rem 0.75rem;">${threshold}</td>
             <td style="padding:0.6rem 0.75rem;">${getVerifMethodBadge(req.verification_method)}</td>
             <td style="padding:0.6rem 0.75rem;">${getStatusBadge(req.status)}</td>

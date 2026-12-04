@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=BUILD11">
+    <link rel="stylesheet" href="styles.css?v=BUILD13">
 
     <!-- KaTeX for crisp mathematical equations rendering — LOCAL -->
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
@@ -48,6 +48,12 @@
                     startOnLoad: true,
                     theme: 'dark',
                     fontFamily: 'Space Grotesk, Outfit, sans-serif',
+                    flowchart: {
+                        padding: 18,
+                        nodeSpacing: 32,
+                        rankSpacing: 46,
+                        useMaxWidth: true,
+                    },
                 });
             }
         });
@@ -614,7 +620,7 @@
 
         <!-- TAB 2: MULTI-MODE ELECTRONIC FUZE CONSOLE -->
         <div id="tab-fuze" class="tab-content">
-            <div class="dashboard-grid">
+            <div class="fuze-layout-grid">
                 
                 <!-- Left Panel: Mode Selector -->
                 <div class="panel-card">
@@ -682,10 +688,13 @@
                     <button class="btn btn-danger" id="btn-test-detonation" style="margin-top: 1rem;">
                         SIMULATE DETONATION PULSE
                     </button>
+                    <div id="fuze-pulse-status" class="fuze-pulse-status">
+                        Bench Interlock: SAFE (Program fuze and arm via launch simulation before detonation pulse).
+                    </div>
                 </div>
 
                 <!-- Right Panel: ESAD Safety & Arming Logic Flowchart & Waveform -->
-                <div class="panel-card" style="grid-column: span 2;">
+                <div class="panel-card">
                     <div class="panel-header">
                         <h2 class="panel-title">
                             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
@@ -1160,6 +1169,7 @@
                         <button id="btn-disconnect-usb" class="btn" style="display: none;">Disconnect USB</button>
                         <button id="btn-connect-ws" class="btn">Connect WebSocket</button>
                         <button id="btn-disconnect-ws" class="btn" style="display: none;">Disconnect WS</button>
+                        <button id="btn-sil-telemetry" class="btn" type="button" title="Send a real CRC32-signed SIL test frame to /api/telemetry">Send SIL Test Frame (CRC32)</button>
                     </div>
                 </div>
 
@@ -1456,7 +1466,7 @@
                             Notice: Unverified Theoretical Budget
                         </h3>
                         <p style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5;">
-                            Power validation is theoretical and must not be claimed until physically measured. Duty cycles and efficiencies are estimates based on standard aerospace margins for a 60-second flight envelope.
+                            Power validation is analytical/theoretical until physically measured on a bench/spin rig. Duty cycles and efficiencies are integrated over a 60-second reference flight window (~211.1 J gross), while the thermal reserve battery is sized for a 90-second endurance margin on extended 24-32 km flights.
                         </p>
                     </div>
                 </div>
@@ -1480,8 +1490,9 @@
                 <div class="panel-card" style="grid-column: span 2;">
                     <div class="panel-header">
                         <h2 class="panel-title">SIMULATION HISTORY & REPRODUCIBILITY</h2>
-                        <button class="action-btn primary" onclick="fetchSimulationHistory()">Refresh</button>
+                        <button class="btn btn-primary" onclick="fetchSimulationHistory()" type="button">Refresh</button>
                     </div>
+                    <div id="version-replay-status" class="status-inline-note"></div>
                     <div style="overflow-x: auto; margin-top: 1rem;">
                         <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 0.85rem;">
                             <thead>
@@ -1617,24 +1628,31 @@
                                 '    classDef hardware fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#f8fafc',
                                 '    classDef logic fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc',
                                 '    classDef io fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#f8fafc',
-                                '    subgraph Sensors[Sensors and Input]',
+                                '    subgraph Sensors[Sensors and Inputs]',
                                 '        GNSS[GNSS Receiver L1/L2/L5]:::hardware',
                                 '        IMU[6-Axis IMU Gyros and Accels]:::hardware',
-                                '        RADAR[FMCW Radar Height of Burst]:::hardware',
+                                '        BARO[Barometric Altimeter]:::hardware',
+                                '        RADAR[FMCW Radar HoB]:::hardware',
                                 '        MAG[Magnetometer Roll]:::hardware',
+                                '        SETTER[125 kHz Setter]:::io',
                                 '    end',
-                                '    subgraph CPU[Central Processing Unit]',
-                                '        FC[Flight Computer Navigation]:::logic',
-                                '        ESAD[Electronic Safe and Arm Device]:::logic',
+                                '    subgraph CPU[Guidance and Safety]',
+                                '        FC[Flight Computer RK4 EKF TPN]:::logic',
+                                '        ESAD[ESAD Dual Interlock]:::logic',
+                                '        BATT[28V Thermal Battery]:::hardware',
                                 '    end',
                                 '    subgraph Actuation[Actuation and Effects]',
-                                '        CANARDS[Canard Actuators Pitch/Yaw]:::hardware',
+                                '        CANARDS[Canards +/-15d 60d/s]:::hardware',
                                 '        DETONATOR[Detonator Bridge]:::hardware',
-                                '        TELEMETRY[Telemetry TX UHF/S-Band]:::io',
+                                '        TELEMETRY[Telemetry CRC32 / RF]:::io',
                                 '    end',
                                 '    GNSS --> FC',
                                 '    IMU --> FC',
+                                '    BARO --> FC',
                                 '    MAG --> FC',
+                                '    SETTER --> ESAD',
+                                '    BATT --> FC',
+                                '    BATT --> ESAD',
                                 '    RADAR --> ESAD',
                                 '    FC --> CANARDS',
                                 '    FC --> TELEMETRY',
@@ -1702,11 +1720,32 @@
                                 <td>1 kHz</td>
                             </tr>
                             <tr>
+                                <td>Baro Altitude</td>
+                                <td>Barometric Sensor</td>
+                                <td>Flight Computer</td>
+                                <td>I2C / SPI</td>
+                                <td>50 Hz</td>
+                            </tr>
+                            <tr>
+                                <td>Fuze Programming</td>
+                                <td>Inductive Setter</td>
+                                <td>ESAD Processor</td>
+                                <td>125 kHz Inductive / UART</td>
+                                <td>Pre-fire</td>
+                            </tr>
+                            <tr>
+                                <td>Pyro Power</td>
+                                <td>Thermal Battery (28V)</td>
+                                <td>FC / ESAD / Servos</td>
+                                <td>Regulated DC Bus</td>
+                                <td>Continuous (<= 90s)</td>
+                            </tr>
+                            <tr>
                                 <td>Telemetry</td>
                                 <td>Flight Computer</td>
                                 <td>Ground Station</td>
-                                <td>RS-422 / RF</td>
-                                <td>10 Hz</td>
+                                <td>Web Serial / WS (CRC32)</td>
+                                <td>10-100 Hz</td>
                             </tr>
                         </tbody>
                     </table>
@@ -2113,7 +2152,7 @@
     </footer>
 
     <!-- Application Script -->
-    <script type="module" src="js/main.js?v=BUILD11"></script>
+    <script type="module" src="js/main.js?v=BUILD13"></script>
     <!-- Report Preview Overlay -->
     <div id="report-preview-modal" class="report-preview-modal" role="dialog" aria-modal="true" aria-label="Technical Report Preview">
         <div class="report-preview-toolbar">

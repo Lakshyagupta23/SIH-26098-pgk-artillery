@@ -190,18 +190,18 @@ async def sensitivity_sweep(req: SensitivityRequest):
 def get_model_assumptions():
     return {
         "status": "success",
-        "model_name": "3D Point-Mass Trajectory Model with Guidance and Actuation Effects",
+        "model_name": "3-DOF RK4 Reduced-Order Flight Dynamics Model with TPN Guidance and Terrain/Atmosphere Coupling",
         "projectile_model": {
             "reference": "155mm M795 HE projectile (reference geometry; no classified data)",
             "mass_kg": 43.5,
             "mass_note": "Constant throughout flight (no base-bleed mass loss modelled)"
         },
         "assumptions": [
-            "Earth is approximated as a flat, non-rotating reference frame for trajectory distances under 30km, though basic Coriolis terms are implemented.",
-            "Atmospheric density follows the standard 1976 ISA model up to 20km.",
-            "Projectile mass is constant at 43.5 kg throughout flight (no base-bleed mass loss).",
-            "Wind shear is approximated using discrete vertical boundary layers.",
-            "Aerodynamic coefficients are derived from standard 155mm M795 reference profiles and scaled by Mach number."
+            "3-DOF point-mass 4th-order Runge-Kutta (RK4) kinematics (0.04s single-shot / 0.10s Monte Carlo) with 3D Coriolis cross-product and simplified spin-proportional Magnus cross-drift.",
+            "Site-adjusted ISA atmosphere scaling driven by Battery Altitude MSL (0-5000 m) and Ambient Temperature (-30 C to +55 C).",
+            "Shared analytical terrain profile h(x, z) across PLAIN, DESERT, MOUNTAIN, FOREST, and BORDER modes enforcing ridge collisions and radar canopy reflection offsets.",
+            "Continuous linear altitude-band wind shear interpolation across 0-4 km, 4-8 km, and 8+ km layers.",
+            "Mach-dependent Cd modeled with cubic Hermite smoothstep spline across transonic Mach 0.8-1.2 and exponential decay above Mach 1.2."
         ]
     }
 
@@ -210,10 +210,10 @@ def get_model_limitations():
     return {
         "status": "success",
         "limitations": [
-            "Not a full 6-DOF (Six Degrees of Freedom) rigid body model.",
-            "Does not model complete internal ballistics or gun tube wear.",
-            "No full aerodynamic moment tensor (pitch/yaw dynamics are simplified into a commanded acceleration).",
-            "Proximity fuze altitude measurement uses a deterministic 1D altitude check rather than full 24.15 GHz-class FMCW RF multipath simulation.",
-            "Actuator response models first-order slew rate limiting but lacks detailed electrical back-EMF modeling."
+            "Reduced-order 3-DOF kinematics only (no full 6-DOF rigid-body moment tensor, nutation, epicyclic swerve, or pitch/yaw damping moments).",
+            "Does not model internal gun tube ballistics or barrel wear.",
+            "Canard lift uses conceptual fin area (0.0095 m^2) and linear lift slope (3.8/rad) with +/-15 deg saturation and 60 deg/s slew limit; wind-tunnel validation pending.",
+            "Proximity fuze altitude compares AGL against analytical terrain plus canopy_height_m with Gaussian sensor noise rather than full 24.15 GHz FMCW RF multipath simulation.",
+            "Physical high-G shock (18,450g), 260 Hz spin rig, and thermal reserve battery live hardware tests remain pending."
         ]
     }

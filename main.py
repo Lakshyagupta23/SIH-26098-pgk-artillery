@@ -149,10 +149,11 @@ app.include_router(power.router, prefix="/api")
 
 # === Phase 6: Database Persistence & Seeding ===
 def seed_database(db: Session):
-    # Seed System Versions
-    if db.query(models.SystemVersion).first() is None:
+    # Seed or sync System Versions with version.py
+    import version
+    ver = db.query(models.SystemVersion).first()
+    if ver is None:
         print("Seeding System Versions...")
-        import version
         ver = models.SystemVersion(
             frontend_version=version.FRONTEND_VERSION,
             backend_version=version.BACKEND_VERSION,
@@ -162,6 +163,14 @@ def seed_database(db: Session):
             cad_revision=version.CAD_REVISION
         )
         db.add(ver)
+        db.commit()
+    else:
+        ver.frontend_version = version.FRONTEND_VERSION
+        ver.backend_version = version.BACKEND_VERSION
+        ver.physics_version = version.PHYSICS_VERSION
+        ver.config_version = version.CONFIG_VERSION
+        ver.hardware_revision = version.HARDWARE_REVISION
+        ver.cad_revision = version.CAD_REVISION
         db.commit()
 
     # Seed BOM
@@ -251,15 +260,15 @@ def seed_database(db: Session):
 
     # Seed Requirements
     if db.query(models.Requirement).first() is None:
-        print("Seeding Requirements (23 SRD requirements)...")
+        print("Seeding Requirements (25 SRD requirements)...")
         reqs = [
-            {"req_id": "REQ-001", "name": "System architecture",           "description": "Drop-in compatibility with NATO standard projectile body. [PROPOSED ENGINEERING TARGET — not explicitly specified in YIL PS]", "threshold": "[INTERNAL DESIGN ASSUMPTION] M8 thread, 51mm dia fuze well", "verification_method": "INSPECTION",    "status": "DESIGN ESTIMATE"},
-            {"req_id": "REQ-002", "name": "Existing platform compatibility","description": "Launchable from standard M777, M109A6 howitzers. [PROPOSED ENGINEERING TARGET]", "threshold": "[INTERNAL DESIGN ASSUMPTION] ≥3 platform types compatible", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
-            {"req_id": "REQ-003", "name": "Canard actuation",              "description": "CAA provides 2D aerodynamic steering via 4 canard fins.", "threshold": "4 fins, ±15° deflection", "verification_method": "DEMONSTRATION",  "status": "DESIGN ESTIMATE"},
-            {"req_id": "REQ-004", "name": "Guidance",                      "description": "Proportional Navigation guidance law to null miss distance.", "threshold": "Miss distance → 0", "verification_method": "SIMULATION",   "status": "SIMULATED"},
-            {"req_id": "REQ-005", "name": "Navigation",                    "description": "Tightly-coupled GNSS/INS hybrid with EKF.", "threshold": "Nav update rate ≥ 10 Hz", "verification_method": "SIMULATION",   "status": "SIMULATED"},
-            {"req_id": "REQ-006", "name": "Control algorithm",             "description": "Loop completes correction cycle within servo bandwidth.", "threshold": "Loop rate ≥ 25 Hz", "verification_method": "SIMULATION",   "status": "SIMULATED"},
-            {"req_id": "REQ-007", "name": "Proximity event logic",         "description": "Airburst mode triggered by 24.15 GHz-class FMCW proximity-sensing demonstrator altitude measurement.", "threshold": "Trigger at 10-15m HoB", "verification_method": "SIMULATION",   "status": "SIMULATED"},
+            {"req_id": "REQ-001", "name": "System architecture",           "description": "Drop-in compatibility with NATO standard projectile body. [PROPOSED ENGINEERING TARGET - not explicitly specified in YIL PS]", "threshold": "[INTERNAL DESIGN ASSUMPTION] M8 thread, 51mm dia fuze well", "verification_method": "INSPECTION",    "status": "DESIGN ESTIMATE"},
+            {"req_id": "REQ-002", "name": "Existing platform compatibility","description": "Launchable from standard M777, M109A6 howitzers. [PROPOSED ENGINEERING TARGET]", "threshold": "[INTERNAL DESIGN ASSUMPTION] >= 3 platform types compatible", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
+            {"req_id": "REQ-003", "name": "Canard actuation",              "description": "CAA provides 2D velocity-normal aerodynamic steering via 4 canard fins (0.0095 m^2 conceptual area, 60 deg/s slew limit).", "threshold": "4 fins, +/-15 deg deflection, 60 deg/s slew", "verification_method": "DEMONSTRATION",  "status": "DESIGN ESTIMATE"},
+            {"req_id": "REQ-004", "name": "Guidance",                      "description": "True Proportional Navigation (TPN, N=4) with closed-form gravity bias compensation to null miss distance.", "threshold": "CEP50 <= 30m in SIL", "verification_method": "SIMULATION",   "status": "SIMULATED"},
+            {"req_id": "REQ-005", "name": "Navigation",                    "description": "Coupled GNSS/INS EKF state estimator propagating continuously from launch (t=0) with barometric altitude constraint.", "threshold": "Nav update >= 10 Hz + baro aid", "verification_method": "SIMULATION",   "status": "SIMULATED"},
+            {"req_id": "REQ-006", "name": "Control algorithm",             "description": "Loop completes correction cycle within servo bandwidth.", "threshold": "Loop rate >= 25 Hz", "verification_method": "SIMULATION",   "status": "SIMULATED"},
+            {"req_id": "REQ-007", "name": "Proximity event logic",         "description": "Airburst mode triggered by 24.15 GHz-class FMCW proximity-sensing demonstrator including terrain h(x,z) and forest canopy offset.", "threshold": "HoB 4-25m above surface/canopy", "verification_method": "SIMULATION",   "status": "SIMULATED"},
             {"req_id": "REQ-008", "name": "Time event logic",              "description": "Airburst mode triggered by programmable flight timer.", "threshold": "Timer accuracy < 10ms", "verification_method": "SIMULATION",   "status": "SIMULATED"},
             {"req_id": "REQ-009", "name": "Impact event logic",            "description": "Point detonation on surface impact.", "threshold": "Instantaneous piezoelectric response", "verification_method": "ANALYSIS",   "status": "DESIGN ESTIMATE"},
             {"req_id": "REQ-010", "name": "Embedded electronics",          "description": "GEU based on radiation-tolerant MCU.", "threshold": "Temp: -40°C to +125°C", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
@@ -274,7 +283,7 @@ def seed_database(db: Session):
             {"req_id": "REQ-019", "name": "Reliability",                   "description": "Single-shot reliability for engagement. [PROPOSED ENGINEERING TARGET — not explicitly specified in YIL PS]", "threshold": "[INTERNAL PROJECT OBJECTIVE] Pr(Success) ≥ 0.90", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
             {"req_id": "REQ-020", "name": "Modularity",                    "description": "PGK and fuze as separable modules.", "threshold": "2 assemblies: GEU + Fuze", "verification_method": "INSPECTION",    "status": "DESIGN ESTIMATE"},
             {"req_id": "REQ-021", "name": "Manufacturability",             "description": "Standard industrial base sourcing. [PROPOSED ENGINEERING TARGET]", "threshold": "[INTERNAL PROJECT OBJECTIVE] ≥80% MSME-sourceable", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
-            {"req_id": "REQ-022", "name": "Simulation",                    "description": "3D flight dynamics include drag, Magnus, Coriolis, etc. Flight dynamics model implemented and verified through software regression tests; external reference validation pending.", "threshold": "≥5 physical effects modelled", "verification_method": "SIMULATION",   "status": "SIMULATED"},
+            {"req_id": "REQ-022", "name": "Simulation",                    "description": "3-DOF RK4 dynamics model ISA site-altitude/temperature air density, analytical terrain h(x,z) ridge collision, 3D Coriolis, simplified Magnus, and 3-layer wind shear (external range-table validation pending).", "threshold": "RK4 + >= 6 physical effects", "verification_method": "SIMULATION",   "status": "SIMULATED"},
             {"req_id": "REQ-023", "name": "Validation",                    "description": "Test plan for high-G, vibration, spin. Software-in-the-loop demonstrated; physical validation pending.", "threshold": "Test plan document complete", "verification_method": "INSPECTION",    "status": "PENDING"},
             {"req_id": "REQ-024", "name": "CEP objective",                 "description": "Guided projectile CEP50 ≤ 30m at 15km reference evaluation scenario.", "threshold": "CEP50 ≤ 30m at 15km reference evaluation scenario", "verification_method": "SIMULATION",   "status": "SIMULATED"},
             {"req_id": "REQ-025", "name": "Future upgradeability",         "description": "Support firmware updates to guidance laws.", "threshold": "OTA-capable or reprogrammable", "verification_method": "ANALYSIS",     "status": "DESIGN ESTIMATE"},
@@ -321,6 +330,23 @@ def seed_database(db: Session):
                     db.add(ev)
         
         db.commit()
+    else:
+        sync_updates = {
+            "REQ-003": ("CAA provides 2D velocity-normal aerodynamic steering via 4 canard fins (0.0095 m^2 conceptual area, 60 deg/s slew limit).", "4 fins, +/-15 deg deflection, 60 deg/s slew"),
+            "REQ-004": ("True Proportional Navigation (TPN, N=4) with closed-form gravity bias compensation to null miss distance.", "CEP50 <= 30m in SIL"),
+            "REQ-005": ("Coupled GNSS/INS EKF state estimator propagating continuously from launch (t=0) with barometric altitude constraint.", "Nav update >= 10 Hz + baro aid"),
+            "REQ-007": ("Airburst mode triggered by 24.15 GHz-class FMCW proximity-sensing demonstrator including terrain h(x,z) and forest canopy offset.", "HoB 4-25m above surface/canopy"),
+            "REQ-022": ("3-DOF RK4 dynamics model ISA site-altitude/temperature air density, analytical terrain h(x,z) ridge collision, 3D Coriolis, simplified Magnus, and 3-layer wind shear (external range-table validation pending).", "RK4 + >= 6 physical effects"),
+        }
+        changed = False
+        for req_id, (desc, thresh) in sync_updates.items():
+            row = db.query(models.Requirement).filter_by(req_id=req_id).first()
+            if row and (row.description != desc or row.threshold != thresh):
+                row.description = desc
+                row.threshold = thresh
+                changed = True
+        if changed:
+            db.commit()
 
 # End of seed_database function
 # Note: Only one canonical seed block exists above.

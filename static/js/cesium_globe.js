@@ -341,17 +341,43 @@ class AegisCesiumGlobe {
         const pathEntity = this.viewer.entities.add({
             polyline: {
                 positions: pathPositions,
-                width: isGuided ? 4 : 2,
-                material: new Cesium.PolylineDashMaterialProperty({
-                    color: Cesium.Color.fromCssColorString(isGuided ? '#10b981' : '#ef4444').withAlpha(0.8),
-                    dashLength: 16.0
+                width: isGuided ? 4 : 2.5,
+                material: new Cesium.PolylineGlowMaterialProperty({
+                    glowPower: isGuided ? 0.25 : 0.15,
+                    color: Cesium.Color.fromCssColorString(isGuided ? '#00e5ff' : '#ff5a00').withAlpha(isGuided ? 0.92 : 0.78)
                 }),
                 clampToGround: false
             }
         });
 
+        // Update animated 3D shell marker at the leading point of the trajectory
+        const lastPt = coords[coords.length - 1];
+        const shellEnt = isGuided ? this.shellEntity1 : this.shellEntity2;
+        if (shellEnt && lastPt) {
+            shellEnt.show = true;
+            shellEnt.position = Cesium.Cartesian3.fromDegrees(
+                this.originLon + lastPt[0] / 111320.0,
+                this.originLat + lastPt[2] / 111320.0,
+                this.originAlt + lastPt[1]
+            );
+        }
+
         if (isGuided) this.pathEntity2 = pathEntity;
         else this.pathEntity1 = pathEntity;
+    }
+
+    setTarget(distanceM, altM = 0) {
+        const dist = Number(distanceM) || 24000;
+        const alt = Number(altM) || 0;
+        this.targetLon = this.originLon + dist / 111320.0;
+        this.targetLat = this.originLat;
+        if (this.targetMarker && typeof Cesium !== 'undefined') {
+            this.targetMarker.position = Cesium.Cartesian3.fromDegrees(
+                this.targetLon,
+                this.targetLat,
+                this.originAlt + alt + 120
+            );
+        }
     }
 
     updateShellRealtime(pt, isGuided) {
