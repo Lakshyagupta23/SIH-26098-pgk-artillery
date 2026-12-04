@@ -2097,6 +2097,21 @@ canvas {
     pointer-events: none;
 }
 
+.cesium-sector-hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 20;
+    padding: 0.34rem 0.7rem;
+    border-radius: 4px;
+    background: rgba(6, 10, 20, 0.82);
+    border: 1px solid rgba(0, 229, 255, 0.4);
+    color: #e2e8f0;
+    font-family: var(--font-data);
+    font-size: 0.72rem;
+    pointer-events: none;
+}
+
 @media (max-width: 900px) {
     .telemetry-sparkline-grid {
         grid-template-columns: 1fr;

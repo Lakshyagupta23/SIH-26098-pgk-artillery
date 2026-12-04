@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=BUILD15">
+    <link rel="stylesheet" href="styles.css?v=BUILD16">
 
     <!-- KaTeX for crisp mathematical equations rendering — LOCAL -->
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
@@ -306,11 +306,12 @@
                         <div class="terrain-atm-readout">
                             <span>Surface Density: <strong id="val-air-density">1.225 kg/m3</strong></span>
                             <span>Target Elev: <strong id="val-target-elev">+0 m</strong></span>
+                            <span>Gravity: <strong id="val-surface-gravity">9.787 m/s2</strong></span>
                         </div>
                     </div>
 
                     <details class="sim-accordion">
-                        <summary>EARTH ROTATION / CORIOLIS</summary>
+                        <summary>EARTH ROTATION, CORIOLIS &amp; GRAVITY</summary>
                         <div class="sim-accordion-body">
                             <div class="control-group control-group-compact">
                                 <div class="control-label control-label-sm">
@@ -326,6 +327,20 @@
                                     <span class="control-val" id="val-latitude">21.5° N</span>
                                 </div>
                                 <input type="range" id="input-latitude" min="-90" max="90" step="0.5" value="21.5" class="range-compact">
+                            </div>
+
+                            <label class="toggle-switch">
+                                <span style="font-size: 0.78rem; font-weight: 500;">Auto Somigliana Gravity (Lat/Alt)</span>
+                                <input type="checkbox" id="toggle-auto-gravity" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+
+                            <div class="control-group control-group-compact">
+                                <div class="control-label control-label-sm">
+                                    <span>Local Gravity Override ($g_0$)</span>
+                                    <span class="control-val" id="val-gravity">9.787 m/s2</span>
+                                </div>
+                                <input type="range" id="input-gravity" min="3.5" max="15.0" step="0.05" value="9.79" class="range-compact" disabled>
                             </div>
                         </div>
                     </details>
@@ -786,17 +801,21 @@
                         3D WebGL 155mm PGK Artillery Shell Viewport
                     </h3>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                        <button class="btn" id="btn-3d-explode" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">
-                            💥 Explode Assembly
+                        <button class="btn" id="btn-3d-explode" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;" type="button">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                            Explode Assembly
                         </button>
-                        <button class="btn" id="btn-3d-wireframe" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">
-                            🌐 X-Ray / Wireframe
+                        <button class="btn" id="btn-3d-wireframe" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;" type="button">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                            X-Ray / Wireframe
                         </button>
-                        <button class="btn" id="btn-3d-autorotate" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">
-                            🔄 Auto Rotate
+                        <button class="btn" id="btn-3d-autorotate" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;" type="button">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            Auto Rotate
                         </button>
-                        <button class="btn" id="btn-3d-reset" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">
-                            🎯 Reset View
+                        <button class="btn" id="btn-3d-reset" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;" type="button">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                            Reset View
                         </button>
                     </div>
                 </div>
@@ -846,19 +865,19 @@
                     <div class="panel-header"><h3 class="panel-title">Embedded Electronics Architecture</h3></div>
                     <div style="padding: 1rem; background: rgba(0,0,0,0.2); border-radius: 4px; display: flex; flex-direction: column; gap: 1rem;">
                         <div style="display: flex; gap: 1rem; justify-content: center;">
-                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">📡 NavIC / Multi-GNSS</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">🧭 6-Axis MEMS IMU</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-emerald); padding: 0.5rem; text-align: center; border-radius: 4px;">🎯 24 GHz FMCW Radar</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">NavIC / Multi-GNSS</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-cyan); padding: 0.5rem; text-align: center; border-radius: 4px;">6-Axis MEMS IMU</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-emerald); padding: 0.5rem; text-align: center; border-radius: 4px;">24 GHz FMCW Radar</div>
                         </div>
-                        <div style="display: flex; justify-content: center; color: var(--text-dim);">▼ Data Bus (SPI / I2C) ▼</div>
-                        <div style="border: 2px solid var(--tactical-orange); padding: 1rem; text-align: center; border-radius: 4px; font-weight: bold;">🧠 Flight Control MCU (STM32H7 / TMS570 Class)</div>
-                        <div style="display: flex; justify-content: center; color: var(--text-dim);">▼ PWM Control ▼</div>
+                        <div style="display: flex; justify-content: center; color: var(--text-dim); font-size: 0.75rem;">Data Bus (SPI / I2C)</div>
+                        <div style="border: 2px solid var(--tactical-orange); padding: 1rem; text-align: center; border-radius: 4px; font-weight: bold;">Flight Control MCU (STM32H7 / TMS570 Class)</div>
+                        <div style="display: flex; justify-content: center; color: var(--text-dim); font-size: 0.75rem;">PWM Control</div>
                         <div style="display: flex; gap: 1rem; justify-content: center;">
-                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Pitch Canard Servos (2x)</div>
-                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">⚙️ Yaw Canard Servos (2x)</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">Pitch Canard Servos (2x)</div>
+                            <div style="flex: 1; border: 1px solid var(--accent-amber); padding: 0.5rem; text-align: center; border-radius: 4px;">Yaw Canard Servos (2x)</div>
                         </div>
                         <div style="display: flex; justify-content: center; margin-top: 0.5rem;">
-                            <div style="border: 1px dashed var(--tactical-red); padding: 0.5rem 2rem; text-align: center; border-radius: 4px; color: var(--tactical-red);">🔋 Thermal Reserve Battery + Isolated ESAD Bridge</div>
+                            <div style="border: 1px dashed var(--tactical-red); padding: 0.5rem 2rem; text-align: center; border-radius: 4px; color: var(--tactical-red);">Thermal Reserve Battery + Isolated ESAD Bridge</div>
                         </div>
                     </div>
                 </div>
@@ -875,7 +894,7 @@
                     <div>
                         <div class="panel-header" style="margin-bottom: 0.5rem;"><h3 class="panel-title">Power & Environmental Protection</h3></div>
                         <div style="font-size: 0.75rem; color: var(--text-secondary);">
-                            <span style="color: var(--op-cyan); font-weight: bold;">Power Source:</span> Shock-activated <b>Thermal Reserve Battery</b>. Simple, inert prior to launch, resilient to 18,000g setback.<br>
+                            <span style="color: var(--op-cyan); font-weight: bold;">Power Source:</span> Shock-activated <b>Thermal Reserve Battery</b>. Simple, inert prior to launch, designed for 18,450g setback (physical shock testing pending).<br>
                             <span style="color: var(--op-cyan); font-weight: bold;">Protection:</span> Hard-potted electronics with MIL-STD conformal coating.
                         </div>
                     </div>
@@ -897,11 +916,11 @@
                     </svg>
 
                     <!-- Interactive Nodes -->
-                    <div class="component-node active" style="left: 20%; top: 46%;" data-node="1">1</div>
-                    <div class="component-node" style="left: 32%; top: 22%;" data-node="2">2</div>
-                    <div class="component-node" style="left: 45%; top: 46%;" data-node="3">3</div>
-                    <div class="component-node" style="left: 60%; top: 46%;" data-node="4">4</div>
-                    <div class="component-node" style="left: 76%; top: 46%;" data-node="5">5</div>
+                    <div class="component-node active" style="left: 20%; top: 46%;" data-node="1" data-component="RADOME">1</div>
+                    <div class="component-node" style="left: 32%; top: 22%;" data-node="2" data-component="CANARDS">2</div>
+                    <div class="component-node" style="left: 45%; top: 46%;" data-node="3" data-component="GNSS">3</div>
+                    <div class="component-node" style="left: 60%; top: 46%;" data-node="4" data-component="COLLAR">4</div>
+                    <div class="component-node" style="left: 76%; top: 46%;" data-node="5" data-component="BATTERY">5</div>
                 </div>
 
                 <!-- Technical Details Display Card -->
@@ -914,7 +933,7 @@
                         <div class="formula-card">
                             Shock Rating: 20,000 g axial shock<br>
                             Operational Frequency: 24.0 GHz - 24.25 GHz FMCW<br>
-                            Range: 0 - 5,000m
+                            Antenna Type: Microstrip Patch Array Encapsulated in Ceramic Radome
                         </div>
                     </div>
                 </div>
@@ -2022,7 +2041,10 @@
                             <label style="font-size: 0.7rem; color: var(--text-dim);">Notes</label>
                             <textarea id="test-notes" rows="2" style="width: 100%; background: var(--bg-dark); color: var(--text-primary); border: 1px solid var(--border-steel); padding: 0.3rem;"></textarea>
                         </div>
-                        <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem; width: 100%;">💾 RECORD TEST</button>
+                        <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem; width: 100%;">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                            RECORD TEST
+                        </button>
                     </form>
                 </div>
 
@@ -2184,7 +2206,7 @@
     </footer>
 
     <!-- Application Script -->
-    <script type="module" src="js/main.js?v=BUILD15"></script>
+    <script type="module" src="js/main.js?v=BUILD16"></script>
     <!-- Report Preview Overlay -->
     <div id="report-preview-modal" class="report-preview-modal" role="dialog" aria-modal="true" aria-label="Technical Report Preview">
         <div class="report-preview-toolbar">

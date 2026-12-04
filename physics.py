@@ -132,6 +132,7 @@ def apply_simulation_config(engine: "BallisticsEngine", params) -> None:
     engine.batteryAltitudeM = getattr(params, 'battery_altitude_m', 0.0)
     engine.ambientTempC = getattr(params, 'ambient_temp_c', 15.0)
     engine.canopyHeightM = getattr(params, 'canopy_height_m', 0.0)
+    engine.gravityOverride = getattr(params, 'gravity_mps2', None)
     engine.fuzeMode = params.fuze_mode
     engine.fuzeDelayMs = params.fuze_delay_ms
     engine.navigationMode = params.navigation_mode
@@ -287,6 +288,7 @@ class BallisticsEngine:
         self.batteryAltitudeM = 0.0
         self.ambientTempC = 15.0
         self.canopyHeightM = 0.0
+        self.gravityOverride = None
         self.targetAltitude = 0.0
         self.launchElevationDeg = 48.5
 
@@ -325,6 +327,19 @@ class BallisticsEngine:
 
     def get_terrain_height(self, x, z=0.0):
         return compute_terrain_height(x, z, getattr(self, 'environmentType', 'PLAIN'))
+
+    def get_gravity(self, altitude=0.0):
+        """Somigliana latitude gravity + inverse-square altitude decay, unless explicitly overridden."""
+        R_earth = 6371000.0
+        h_msl = max(0.0, getattr(self, 'batteryAltitudeM', 0.0) + max(0.0, altitude))
+        alt_scale = (R_earth / (R_earth + h_msl)) ** 2
+        if getattr(self, 'gravityOverride', None) is not None:
+            return float(self.gravityOverride) * alt_scale
+        lat_rad = math.radians(getattr(self, 'latitudeDeg', 21.5))
+        sin_lat = math.sin(lat_rad)
+        sin_2lat = math.sin(2.0 * lat_rad)
+        g_surface = 9.780327 * (1.0 + 0.0053024 * (sin_lat ** 2) - 0.0000058 * (sin_2lat ** 2))
+        return g_surface * alt_scale
 
     def get_local_temperature_k(self, altitude):
         t_surf_k = max(216.65, getattr(self, 'ambientTempC', 15.0) + 273.15)
@@ -377,7 +392,7 @@ class BallisticsEngine:
             F_drag = qDyn * self.area * Cd
 
             ax = -(F_drag / self.mass) * (vx / speed)
-            ay = -self.g0 - (F_drag / self.mass) * (vy / speed)
+            ay = -self.get_gravity(y) - (F_drag / self.mass) * (vy / speed)
 
             vx += ax * dt
             vy += ay * dt
@@ -505,7 +520,7 @@ class BallisticsEngine:
         aCoriolisZ = -2.0 * (wx_c * vy - wy_c * vx)
 
         ax = aDragX + aCanardX + aCoriolisX
-        ay = -self.g0 + aDragY + aCanardY + aCoriolisY
+        ay = -self.get_gravity(y) + aDragY + aCanardY + aCoriolisY
         az = aDragZ + aMagnusZ + aCanardZ + aCoriolisZ
         return ax, ay, az
 
@@ -648,7 +663,7 @@ class BallisticsEngine:
             Vc = (dx * s.ekfVx + dy * s.ekfVy + dz * s.ekfVz) / (dist + 1e-6)
             
             N = self.navGain
-            aCmdPitch = N * Vc * losRatePitch + self.g0 * math.cos(math.radians(s.pitch))
+            aCmdPitch = N * Vc * losRatePitch + self.get_gravity(s.y) * math.cos(math.radians(s.pitch))
             aCmdYaw = N * Vc * losRateYaw
             
             canardArea = 0.0095

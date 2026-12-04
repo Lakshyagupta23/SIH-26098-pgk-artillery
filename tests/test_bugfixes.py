@@ -428,6 +428,62 @@ def test_disposable_db_test_run_id_collisions_and_update(tmp_path):
         eng.dispose()
 
 
+def test_somigliana_altitude_and_gravity_override():
+    from physics import BallisticsEngine
+
+    eq = BallisticsEngine()
+    eq.latitudeDeg = 0.0
+    eq.batteryAltitudeM = 0.0
+    g_eq = eq.get_gravity(0.0)
+
+    pole = BallisticsEngine()
+    pole.latitudeDeg = 90.0
+    pole.batteryAltitudeM = 0.0
+    g_pole = pole.get_gravity(0.0)
+
+    assert g_pole > g_eq
+    assert abs(g_eq - 9.7803) < 0.01
+    assert abs(g_pole - 9.8322) < 0.01
+
+    high = BallisticsEngine()
+    high.latitudeDeg = 21.5
+    high.batteryAltitudeM = 3500.0
+    assert high.get_gravity(4000.0) < high.get_gravity(0.0)
+
+    high.gravityOverride = 6.0
+    assert abs(high.get_gravity(0.0) - 6.0 * (6371000.0 / 6374500.0) ** 2) < 1e-4
+
+
+def test_simulate_gravity_override_changes_flight():
+    from fastapi.testclient import TestClient
+    from main import app
+
+    client = TestClient(app)
+    base_req = {
+        "launch_elevation_deg": 48.5,
+        "target_distance": 24000.0,
+        "is_pgk_enabled": False,
+        "environment_type": "PLAIN",
+    }
+    res_std = client.post("/api/simulate", json=base_req)
+    res_low_g = client.post("/api/simulate", json={**base_req, "gravity_mps2": 6.0})
+    assert res_std.status_code == 200
+    assert res_low_g.status_code == 200
+
+    j_std = res_std.json()
+    j_low = res_low_g.json()
+    assert abs(j_low["environment"]["effective_gravity_mps2"] - 6.0) < 0.01
+    assert j_std["environment"]["effective_gravity_mps2"] > 9.75
+    assert (
+        j_low["environment"]["solved_muzzle_velocity_mps"]
+        < j_std["environment"]["solved_muzzle_velocity_mps"] - 80.0
+    )
+    apex_std = max(pt["y"] for pt in j_std["history"])
+    apex_low = max(pt["y"] for pt in j_low["history"])
+    assert abs(apex_std - apex_low) > 5.0 or j_low["environment"]["solved_muzzle_velocity_mps"] != j_std["environment"]["solved_muzzle_velocity_mps"]
+
+
+
 
 
 
