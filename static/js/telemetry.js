@@ -64,9 +64,17 @@ export class TelemetryModule {
         this.attitudeCanvas = document.getElementById('canvas-attitude');
         this.attitudeCtx = this.attitudeCanvas ? this.attitudeCanvas.getContext('2d') : null;
 
+        this.imuTraceCanvas = document.getElementById('canvas-telem-imu');
+        this.baroTraceCanvas = document.getElementById('canvas-telem-baro');
+        this.imuTraceStatus = document.getElementById('telem-imu-trace-status');
+        this.baroTraceStatus = document.getElementById('telem-baro-trace-status');
+        this.traceHistory = { ax: [], ay: [], az: [], baroAlt: [], pressure: [] };
+        this.maxTracePoints = 80;
+
         this.initEventListeners();
         this.startHzCounter();
         this.drawAttitudeIndicator(0, 0);
+        this.drawSparklines();
     }
 
     initEventListeners() {
@@ -397,8 +405,15 @@ export class TelemetryModule {
             this.valPitchRoll.textContent = `${this.pitch.toFixed(1)}° / ${this.roll.toFixed(1)}°`;
         }
 
-        // Redraw attitude horizon
+        // Redraw attitude horizon and IMU trace
         this.drawAttitudeIndicator(this.pitch, this.roll);
+        this._pushTraceSample('ax', ax);
+        this._pushTraceSample('ay', ay);
+        this._pushTraceSample('az', az);
+        if (this.imuTraceStatus) {
+            this.imuTraceStatus.textContent = `G=${gNet.toFixed(2)}g | n=${this.traceHistory.ax.length}`;
+        }
+        this.drawSparklines();
         this.emitHardwareTelemetry('MPU');
     }
 
@@ -415,7 +430,118 @@ export class TelemetryModule {
         const T_kelvin = this.temperature + 273.15;
         const rho = (this.pressure * 100.0) / (287.05 * T_kelvin);
         if (this.valBmpDensity) this.valBmpDensity.textContent = `${rho.toFixed(3)} kg/m³`;
+        this._pushTraceSample('baroAlt', alt);
+        this._pushTraceSample('pressure', this.pressure);
+        if (this.baroTraceStatus) {
+            this.baroTraceStatus.textContent = `${this.pressure.toFixed(1)} hPa | ${alt.toFixed(1)} m`;
+        }
+        this.drawSparklines();
         this.emitHardwareTelemetry('BMP');
+    }
+
+    _pushTraceSample(key, val) {
+        if (!Number.isFinite(val) || !this.traceHistory[key]) return;
+        this.traceHistory[key].push(val);
+        if (this.traceHistory[key].length > this.maxTracePoints) {
+            this.traceHistory[key].shift();
+        }
+    }
+
+    _drawMultiTraceCanvas(canvas, seriesList, emptyText) {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = Math.max(240, canvas.clientWidth || 520);
+        const h = canvas.height = 110;
+        ctx.fillStyle = '#04070e';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+        ctx.lineWidth = 1;
+        for (let r = 1; r < 4; r++) {
+            const y = (h * r) / 4;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+
+        const hasData = seriesList.some(s => s.data.length > 0);
+        if (!hasData) {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.font = '11px "JetBrains Mono", monospace';
+            ctx.fillText(emptyText, 12, h / 2 + 4);
+            return;
+        }
+
+        let minVal = Infinity;
+        let maxVal = -Infinity;
+        seriesList.forEach(s => {
+            s.data.forEach(v => {
+                if (v < minVal) minVal = v;
+                if (v > maxVal) maxVal = v;
+            });
+        });
+        if (!Number.isFinite(minVal) || minVal === maxVal) {
+            minVal -= 1;
+            maxVal += 1;
+        }
+        const pad = (maxVal - minVal) * 0.12;
+        minVal -= pad;
+        maxVal += pad;
+        const span = maxVal - minVal || 1;
+
+        seriesList.forEach(s => {
+            if (s.data.length === 0) return;
+            ctx.strokeStyle = s.color;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            s.data.forEach((val, idx) => {
+                const x = s.data.length === 1 ? w * 0.5 : (idx / (this.maxTracePoints - 1)) * (w - 16) + 8;
+                const y = h - 10 - ((val - minVal) / span) * (h - 24);
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            const lastIdx = s.data.length - 1;
+            const lx = s.data.length === 1 ? w * 0.5 : (lastIdx / (this.maxTracePoints - 1)) * (w - 16) + 8;
+            const ly = h - 10 - ((s.data[lastIdx] - minVal) / span) * (h - 24);
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        let legendX = 10;
+        ctx.font = '9px "JetBrains Mono", monospace';
+        seriesList.forEach(s => {
+            if (s.data.length === 0) return;
+            const latest = s.data[s.data.length - 1].toFixed(1);
+            ctx.fillStyle = s.color;
+            const txt = `${s.label}:${latest}`;
+            ctx.fillText(txt, legendX, 13);
+            legendX += ctx.measureText(txt).width + 12;
+        });
+    }
+
+    drawSparklines() {
+        this._drawMultiTraceCanvas(
+            this.imuTraceCanvas,
+            [
+                { label: 'Ax', data: this.traceHistory.ax, color: '#00e5ff' },
+                { label: 'Ay', data: this.traceHistory.ay, color: '#f59e0b' },
+                { label: 'Az', data: this.traceHistory.az, color: '#10b981' }
+            ],
+            'Awaiting USB / WS / SIL accelerometer frames...'
+        );
+        this._drawMultiTraceCanvas(
+            this.baroTraceCanvas,
+            [
+                { label: 'Alt(m)', data: this.traceHistory.baroAlt, color: '#10b981' },
+                { label: 'hPa', data: this.traceHistory.pressure, color: '#38bdf8' }
+            ],
+            'Awaiting USB / WS / SIL barometer frames...'
+        );
     }
 
     emitHardwareTelemetry(source) {

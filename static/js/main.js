@@ -3,22 +3,22 @@
  * SIH Problem Statement ID: 26098
  */
 
-import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD13';
-import TacticalSoundEngine from './sound.js?v=BUILD13';
-import AegisCesiumGlobe from './cesium_globe.js?v=BUILD13';
-import { TelemetryModule } from './telemetry.js?v=BUILD13';
-import { FaultLabModule } from './faults.js?v=BUILD13';
-import { renderRequirements } from './requirements.js?v=BUILD13';
-import { renderTestCenter } from './test_center.js?v=BUILD13';
-import { renderBOM } from './bom.js?v=BUILD13';
-import { renderPowerBudget } from './power.js?v=BUILD13';
-import { renderSystemVersion } from './version.js?v=BUILD13';
-import { renderAuditLogs } from './audit.js?v=BUILD13';
-import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD13';
+import BallisticsEngine, { ENVIRONMENT_PRESETS } from './physics.js?v=BUILD14';
+import TacticalSoundEngine from './sound.js?v=BUILD14';
+import AegisCesiumGlobe from './cesium_globe.js?v=BUILD14';
+import { TelemetryModule } from './telemetry.js?v=BUILD14';
+import { FaultLabModule } from './faults.js?v=BUILD14';
+import { renderRequirements } from './requirements.js?v=BUILD14';
+import { renderTestCenter } from './test_center.js?v=BUILD14';
+import { renderBOM } from './bom.js?v=BUILD14';
+import { renderPowerBudget } from './power.js?v=BUILD14';
+import { renderSystemVersion } from './version.js?v=BUILD14';
+import { renderAuditLogs } from './audit.js?v=BUILD14';
+import { checkConnectivity, DEMO_MONTE_CARLO, DEMO_TRAJECTORY } from './offline_demo.js?v=BUILD14';
 
-import { generateAndPrintReport } from './report_generator.js?v=BUILD13';
-import { renderCredibilityCards } from './credibility.js?v=BUILD13';
-import { loadValidationSummary } from './validation.js?v=BUILD13';
+import { generateAndPrintReport } from './report_generator.js?v=BUILD14';
+import { renderCredibilityCards } from './credibility.js?v=BUILD14';
+import { loadValidationSummary } from './validation.js?v=BUILD14';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const btnGenerateReport = document.getElementById('btn-generate-report');
@@ -749,11 +749,68 @@ document.addEventListener('DOMContentLoaded', async () => {
     let isShellInJammingZone = false;
 
 
-    // Mouse control parameters for 3D trajectory view
+    // Mouse control parameters for 3D trajectory view & 2D scrub inspection
     let trajRotX = 0.25;
     let trajRotY = -0.45;
     let trajDragging = false;
     let trajPrevX = 0, trajPrevY = 0;
+    let trajHoverIdx = null;
+    let follow3DCamera = true;
+    const btnToggle3dCam = document.getElementById('btn-toggle-3d-cam');
+
+    function sync3DCamButtonVisibility() {
+        if (btnToggle3dCam) {
+            btnToggle3dCam.style.display = (viewMode === '3D') ? 'inline-flex' : 'none';
+            btnToggle3dCam.textContent = follow3DCamera ? '3D Cam: Follow' : '3D Cam: Overview';
+        }
+    }
+
+    if (btnToggle3dCam) {
+        btnToggle3dCam.addEventListener('click', () => {
+            follow3DCamera = !follow3DCamera;
+            sync3DCamButtonVisibility();
+            if (typeof window.setWebGL3DOverviewCamera === 'function' && !follow3DCamera) {
+                window.setWebGL3DOverviewCamera();
+            }
+        });
+    }
+
+    canvasTraj.addEventListener('mousemove', (e) => {
+        if (viewMode !== '2D' || !engine.history || engine.history.length < 2) return;
+        const rect = canvasTraj.getBoundingClientRect();
+        if (rect.width <= 90) return;
+        const mx = e.clientX - rect.left;
+        const maxDist = Math.max(32000, engine.targetDistance + 2000);
+        const paddingLeft = 50;
+        const fracX = (mx - paddingLeft) / Math.max(1, rect.width - paddingLeft - 40);
+        if (fracX < 0 || fracX > 1.02) {
+            if (trajHoverIdx !== null) {
+                trajHoverIdx = null;
+                if (!isSimulating) drawTrajectoryCanvas();
+            }
+            return;
+        }
+        const targetX = fracX * maxDist;
+        const limit = typeof engine.playbackIndex !== 'undefined' ? engine.playbackIndex : engine.history.length;
+        let bestIdx = 0;
+        let bestErr = Infinity;
+        for (let i = 0; i < Math.min(limit, engine.history.length); i++) {
+            const err = Math.abs(engine.history[i].x - targetX);
+            if (err < bestErr) {
+                bestErr = err;
+                bestIdx = i;
+            }
+        }
+        trajHoverIdx = bestIdx;
+        if (!isSimulating) drawTrajectoryCanvas();
+    });
+
+    canvasTraj.addEventListener('mouseleave', () => {
+        if (trajHoverIdx !== null) {
+            trajHoverIdx = null;
+            if (!isSimulating) drawTrajectoryCanvas();
+        }
+    });
 
     canvasTraj.addEventListener('mousedown', (e) => {
         if (viewMode === '3D') {
@@ -803,6 +860,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 viewMode = '2D';
                 if (cesiumPresetsGroup) cesiumPresetsGroup.style.display = 'none';
             }
+            sync3DCamButtonVisibility();
             drawTrajectoryCanvas();
             if (window.tacticalAudio) window.tacticalAudio.playLockPing();
         });
@@ -837,6 +895,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 viewMode = '2D';
                 btnToggleViewMode.textContent = 'Switch to 3D Path';
             }
+            sync3DCamButtonVisibility();
             drawTrajectoryCanvas();
             playAudioTone(900, 'sine', 0.05);
         });
@@ -1093,6 +1152,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.restore();
         }
 
+        // Proximity HoB trigger envelope near target
+        if (engine.fuzeMode === 'PROXIMITY') {
+            const hobStart = Math.max(1000, engine.targetDistance - 3500);
+            const hobEnd = Math.min(maxDist, engine.targetDistance + 1200);
+            ctxTraj.save();
+            ctxTraj.setLineDash([3, 3]);
+            ctxTraj.beginPath();
+            let started = false;
+            terrainPts.forEach((p) => {
+                if (p.wx < hobStart || p.wx > hobEnd) return;
+                const hPt = worldToScreen(p.wx, p.ty + (p.wx > 300 ? (engine.canopyHeightM || 0) : 0) + (engine.proximityHeight || 12));
+                if (!started) { ctxTraj.moveTo(hPt.sx, hPt.sy); started = true; }
+                else ctxTraj.lineTo(hPt.sx, hPt.sy);
+            });
+            ctxTraj.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+            ctxTraj.lineWidth = 1.2;
+            ctxTraj.stroke();
+            const labelPt = worldToScreen(hobStart, engine.getTerrainHeight(hobStart, 0) + (engine.canopyHeightM || 0) + (engine.proximityHeight || 12));
+            ctxTraj.fillStyle = 'rgba(245, 158, 11, 0.85)';
+            ctxTraj.font = '8px "JetBrains Mono"';
+            ctxTraj.fillText(`HoB +${(engine.proximityHeight || 12).toFixed(0)}m`, labelPt.sx, Math.max(18, labelPt.sy - 6));
+            ctxTraj.restore();
+        }
+
         // Environment summary overlay tag (top-left of 2D canvas)
         ctxTraj.fillStyle = 'rgba(226, 232, 240, 0.75)';
         ctxTraj.font = '10px "JetBrains Mono"';
@@ -1206,6 +1289,48 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctxTraj.fillText('>>> PGK GUIDED', Math.max(220, w - 125), 22);
             ctxTraj.fillStyle = '#ff7800';
             ctxTraj.fillText('>>> UNGUIDED', Math.max(220, w - 125), 36);
+        }
+
+        // ---- 2D Interactive Scrub Crosshair & Sample Tooltip ----
+        if (trajHoverIdx !== null && engine.history && engine.history[trajHoverIdx]) {
+            const hp = engine.history[trajHoverIdx];
+            const scr = worldToScreen(hp.x, hp.y);
+            ctxTraj.save();
+            ctxTraj.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+            ctxTraj.lineWidth = 1;
+            ctxTraj.setLineDash([3, 3]);
+            ctxTraj.beginPath();
+            ctxTraj.moveTo(scr.sx, 12);
+            ctxTraj.lineTo(scr.sx, h - paddingBottom);
+            ctxTraj.stroke();
+            ctxTraj.setLineDash([]);
+
+            ctxTraj.fillStyle = '#00e5ff';
+            ctxTraj.beginPath();
+            ctxTraj.arc(scr.sx, scr.sy, 4.5, 0, Math.PI * 2);
+            ctxTraj.fill();
+
+            const mach = (hp.speed || 0) / 340;
+            const rhoLocal = typeof engine.getAirDensity === 'function' ? engine.getAirDensity(hp.y) : engine.getSurfaceAirDensity();
+            const qKpa = 0.5 * rhoLocal * (hp.speed || 0) * (hp.speed || 0) / 1000;
+            const boxW = 192;
+            const boxH = 52;
+            const bx = (scr.sx + boxW + 18 < w) ? (scr.sx + 10) : Math.max(54, scr.sx - boxW - 10);
+            const by = Math.max(16, Math.min(h - paddingBottom - boxH - 8, scr.sy - boxH - 8));
+            ctxTraj.fillStyle = 'rgba(8, 12, 22, 0.9)';
+            ctxTraj.strokeStyle = 'rgba(0, 229, 255, 0.5)';
+            ctxTraj.lineWidth = 1;
+            ctxTraj.fillRect(bx, by, boxW, boxH);
+            ctxTraj.strokeRect(bx, by, boxW, boxH);
+
+            ctxTraj.fillStyle = '#e2e8f0';
+            ctxTraj.font = '9px "JetBrains Mono"';
+            ctxTraj.fillText(`t=${(hp.time || 0).toFixed(1)}s  X=${((hp.x || 0) / 1000).toFixed(2)}km`, bx + 7, by + 15);
+            ctxTraj.fillStyle = '#38bdf8';
+            ctxTraj.fillText(`Alt=${(hp.y || 0).toFixed(0)}m  M=${mach.toFixed(2)}  q=${qKpa.toFixed(1)}kPa`, bx + 7, by + 30);
+            ctxTraj.fillStyle = '#fbbf24';
+            ctxTraj.fillText(`Canard P:${(hp.canardPitchDeg || 0).toFixed(1)}d  Y:${(hp.canardYawDeg || 0).toFixed(1)}d`, bx + 7, by + 44);
+            ctxTraj.restore();
         }
     }
 
@@ -2302,6 +2427,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                 `;
             }
+            if (typeof window.focusHardwareNode3D === 'function') {
+                window.focusHardwareNode3D(id);
+            }
             playAudioTone(950, 'sine', 0.05);
         });
     });
@@ -3234,6 +3362,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         let isExploded = false, isWireframe = false, isAutoRotating = true;
         let explodeOffset = 0.0, autoRotTime = 0;
+        let camLerpGoal = null;
+        let targetLerpGoal = null;
+
+        controls.addEventListener('start', () => {
+            camLerpGoal = null;
+            targetLerpGoal = null;
+        });
+
+        const nodeCameraFocus = {
+            '1': { cam: [2.4, 5.4, 8.2], target: [0, 4.2, 0] },
+            '2': { cam: [3.2, 2.2, 8.6], target: [0, 1.3, 0] },
+            '3': { cam: [3.4, 1.8, 7.6], target: [0, 1.0, 0] },
+            '4': { cam: [-3.2, 1.6, 7.2], target: [0, 0.9, 0] },
+            '5': { cam: [3.6, -0.8, 9.2], target: [0, -1.6, 0] }
+        };
+
+        window.focusHardwareNode3D = function(nodeId) {
+            const preset = nodeCameraFocus[String(nodeId)];
+            if (!preset) return;
+            camLerpGoal = new THREE.Vector3(...preset.cam);
+            targetLerpGoal = new THREE.Vector3(...preset.target);
+        };
 
         const btnExplode    = document.getElementById('btn-3d-explode');
         const btnWireframe  = document.getElementById('btn-3d-wireframe');
@@ -3248,6 +3398,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnWireframe) btnWireframe.addEventListener('click', () => { isWireframe = !isWireframe; shellModel.setXRay(isWireframe); });
         if (btnAutoRotate) btnAutoRotate.addEventListener('click', () => { isAutoRotating = !isAutoRotating; });
         if (btnReset) btnReset.addEventListener('click', () => {
+            camLerpGoal = null;
+            targetLerpGoal = null;
             camera.position.set(4, 4, 16); controls.target.set(0, 0, 0);
             isExploded = false; isWireframe = false; shellModel.setXRay(false);
             if (hud3dMode) { hud3dMode.textContent = 'ASSEMBLED'; hud3dMode.style.color = '#00e5ff'; }
@@ -3261,8 +3413,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             requestAnimationFrame(animate3D);
             if (now && _last3DTime && (now - _last3DTime < 32)) return;
             _last3DTime = now || 0;
-            requestAnimationFrame(animate3D);
             autoRotTime += 0.005;
+
+            if (camLerpGoal && targetLerpGoal) {
+                camera.position.lerp(camLerpGoal, 0.08);
+                controls.target.lerp(targetLerpGoal, 0.08);
+                if (camera.position.distanceTo(camLerpGoal) < 0.05 && controls.target.distanceTo(targetLerpGoal) < 0.05) {
+                    camLerpGoal = null;
+                    targetLerpGoal = null;
+                }
+            }
 
             // Smooth explode lerp
             const targetExplode = isExploded ? 1.0 : 0.0;
@@ -3285,7 +3445,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pitchRad = (pitchVal * Math.PI) / 180;
             const yawRad   = (yawVal   * Math.PI) / 180;
             shellModel.canardFins[0].children[0].rotation.z =  pitchRad;
-            shellModel.canardFins[2].children[0].rotation[0] = -pitchRad;
             shellModel.canardFins[2].children[0].rotation.z = -pitchRad;
             shellModel.canardFins[1].children[0].rotation.z =  yawRad;
             shellModel.canardFins[3].children[0].rotation.z = -yawRad;
@@ -3581,6 +3740,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         let pathLine = null;
         let pathLine2 = null;
 
+        // 3D EW Radar Threat Domes synchronized to radarEmitters
+        const ewDomes = radarEmitters.map((em, idx) => {
+            const dGeom = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+            const dMat = new THREE.MeshBasicMaterial({
+                color: idx === 0 ? 0xff3344 : 0xffaa00,
+                transparent: true,
+                opacity: 0.14,
+                wireframe: true
+            });
+            const dMesh = new THREE.Mesh(dGeom, dMat);
+            scene.add(dMesh);
+            return dMesh;
+        });
+
+        window.setWebGL3DOverviewCamera = function() {
+            const tx = engine.targetDistance || 24000;
+            camera.position.set(tx * 0.42, 7400, 19500);
+            controls.target.set(tx * 0.5, 2400, 0);
+            controls.update();
+        };
+
         const cloudCount = 45;
         for (let c = 0; c < cloudCount; c++) {
             const cGeom = new THREE.SphereGeometry(600 + Math.random() * 900, 10, 6);
@@ -3626,6 +3806,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const tgtGroundY = engine.getTerrainHeight(engine.targetDistance, 0);
             targetGroup.position.set(engine.targetDistance, tgtGroundY + 2, 0);
             bunkerMesh.position.set(engine.targetDistance, tgtGroundY + 50, 0);
+
+            const maxDist3D = Math.max(32000, engine.targetDistance + 2000);
+            radarEmitters.forEach((em, idx) => {
+                if (!ewDomes[idx]) return;
+                const ex = em.xFrac * maxDist3D;
+                const ey = engine.getTerrainHeight(ex, 0);
+                const r = em.rangeKm * 1000;
+                ewDomes[idx].position.set(ex, ey, 0);
+                ewDomes[idx].scale.set(r, r * 0.65, r);
+            });
 
             const tgtPulse = 0.85 + 0.15 * Math.sin(flightAnimTime * 3.5);
             targetRing1.material.opacity = 0.6 * tgtPulse;
@@ -3830,8 +4020,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (shellModel2) shellModel2.group.visible = false;
                 }
 
-                // Auto-follow camera in 3D mode
-                if (isSimulating && s.x > 0) {
+                // Auto-follow camera in 3D mode when Follow enabled
+                if (follow3DCamera && isSimulating && s.x > 0) {
                     const cX = s.x - 3000;
                     const cY = s.y + 2000;
                     camera.position.lerp(new THREE.Vector3(cX, Math.max(cY, 1000), 5000), 0.03);

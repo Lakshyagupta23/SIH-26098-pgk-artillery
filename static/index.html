@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=BUILD13">
+    <link rel="stylesheet" href="styles.css?v=BUILD14">
 
     <!-- KaTeX for crisp mathematical equations rendering — LOCAL -->
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
@@ -309,67 +309,73 @@
                         </div>
                     </div>
 
-                    <!-- Coriolis inputs -->
-                    <div style="border-top: 1px dashed var(--border-steel); padding-top: 0.5rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
-                        <div style="font-size: 0.7rem; font-weight: 700; color: var(--accent-cyan); letter-spacing: 0.05em;">EARTH ROTATION / CORIOLIS INPUTS</div>
-                        <div class="control-group" style="margin-bottom: 0.25rem;">
-                            <div class="control-label" style="font-size: 0.75rem;">
-                                <span>Firing Azimuth (Direction)</span>
-                                <span class="control-val" id="val-azimuth">45.0° NE</span>
+                    <details class="sim-accordion">
+                        <summary>EARTH ROTATION / CORIOLIS</summary>
+                        <div class="sim-accordion-body">
+                            <div class="control-group control-group-compact">
+                                <div class="control-label control-label-sm">
+                                    <span>Firing Azimuth (Direction)</span>
+                                    <span class="control-val" id="val-azimuth">45.0° NE</span>
+                                </div>
+                                <input type="range" id="input-azimuth" min="0" max="360" step="5" value="45" class="range-compact">
                             </div>
-                            <input type="range" id="input-azimuth" min="0" max="360" step="5" value="45" style="height: 4px;">
-                        </div>
 
-                        <div class="control-group" style="margin-bottom: 0.25rem;">
-                            <div class="control-label" style="font-size: 0.75rem;">
-                                <span>Firing Latitude</span>
-                                <span class="control-val" id="val-latitude">21.5° N</span>
+                            <div class="control-group control-group-compact">
+                                <div class="control-label control-label-sm">
+                                    <span>Firing Latitude</span>
+                                    <span class="control-val" id="val-latitude">21.5° N</span>
+                                </div>
+                                <input type="range" id="input-latitude" min="-90" max="90" step="0.5" value="21.5" class="range-compact">
                             </div>
-                            <input type="range" id="input-latitude" min="-90" max="90" step="0.5" value="21.5" style="height: 4px;">
                         </div>
-                    </div>
+                    </details>
 
-                    <label class="toggle-switch">
-                        <span style="font-size: 0.85rem; font-weight: 500;">Enable Altitude Wind Shear</span>
-                        <input type="checkbox" id="toggle-wind-shear">
-                        <span class="toggle-slider"></span>
-                    </label>
+                    <details class="sim-accordion">
+                        <summary>ALTITUDE WIND SHEAR LAYERS</summary>
+                        <div class="sim-accordion-body">
+                            <label class="toggle-switch">
+                                <span style="font-size: 0.8rem; font-weight: 500;">Enable Altitude Wind Shear</span>
+                                <input type="checkbox" id="toggle-wind-shear">
+                                <span class="toggle-slider"></span>
+                            </label>
 
-                    <!-- Collapsible Wind Shear Layers Controls -->
-                    <div id="wind-shear-controls" style="display: none; flex-direction: column; gap: 0.5rem; background: rgba(0,0,0,0.15); border: 1px solid var(--border-steel); border-radius: var(--radius-sharp); padding: 0.5rem; margin-bottom: 0.5rem;">
-                        <div style="font-size: 0.7rem; font-weight: 700; color: var(--tactical-cyan);">WIND PROFILE BY ALTITUDE BAND</div>
-                        
-                        <!-- Low: 0-4km -->
-                        <div class="control-group" style="margin-bottom: 0.25rem;">
-                            <div class="control-label" style="font-size: 0.7rem;">
-                                <span>Low-Alt Wind (0-4 km)</span>
-                                <span class="control-val" id="val-wind-low">3.0 m/s</span>
+                            <!-- Collapsible Wind Shear Layers Controls -->
+                            <div id="wind-shear-controls" style="display: none; flex-direction: column; gap: 0.5rem; background: rgba(0,0,0,0.15); border: 1px solid var(--border-steel); border-radius: var(--radius-sharp); padding: 0.5rem; margin-bottom: 0.25rem;">
+                                <div style="font-size: 0.7rem; font-weight: 700; color: var(--tactical-cyan);">WIND PROFILE BY ALTITUDE BAND</div>
+                                
+                                <!-- Low: 0-4km -->
+                                <div class="control-group" style="margin-bottom: 0.25rem;">
+                                    <div class="control-label" style="font-size: 0.7rem;">
+                                        <span>Low-Alt Wind (0-4 km)</span>
+                                        <span class="control-val" id="val-wind-low">3.0 m/s</span>
+                                    </div>
+                                    <input type="range" id="input-wind-low" min="-20" max="20" step="1" value="3" style="height: 4px;">
+                                </div>
+
+                                <!-- Med: 4-8km -->
+                                <div class="control-group" style="margin-bottom: 0.25rem;">
+                                    <div class="control-label" style="font-size: 0.7rem;">
+                                        <span>Med-Alt Wind (4-8 km)</span>
+                                        <span class="control-val" id="val-wind-med">8.0 m/s</span>
+                                    </div>
+                                    <input type="range" id="input-wind-med" min="-25" max="25" step="1" value="8" style="height: 4px;">
+                                </div>
+
+                                <!-- High: 8km+ -->
+                                <div class="control-group" style="margin-bottom: 0.25rem;">
+                                    <div class="control-label" style="font-size: 0.7rem;">
+                                        <span>High-Alt Wind (8+ km)</span>
+                                        <span class="control-val" id="val-wind-high">15.0 m/s</span>
+                                    </div>
+                                    <input type="range" id="input-wind-high" min="-35" max="35" step="1" value="15" style="height: 4px;">
+                                </div>
+                                <div style="margin-top: 0.5rem; text-align: center;">
+                                    <div style="font-size: 0.65rem; color: var(--text-secondary); margin-bottom: 2px;">ALTITUDE WIND PROFILE</div>
+                                    <canvas id="wind-profile-graph" width="200" height="40" style="border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; background: rgba(0,0,0,0.2);"></canvas>
+                                </div>
                             </div>
-                            <input type="range" id="input-wind-low" min="-20" max="20" step="1" value="3" style="height: 4px;">
                         </div>
-
-                        <!-- Med: 4-8km -->
-                        <div class="control-group" style="margin-bottom: 0.25rem;">
-                            <div class="control-label" style="font-size: 0.7rem;">
-                                <span>Med-Alt Wind (4-8 km)</span>
-                                <span class="control-val" id="val-wind-med">8.0 m/s</span>
-                            </div>
-                            <input type="range" id="input-wind-med" min="-25" max="25" step="1" value="8" style="height: 4px;">
-                        </div>
-
-                        <!-- High: 8km+ -->
-                        <div class="control-group" style="margin-bottom: 0.25rem;">
-                            <div class="control-label" style="font-size: 0.7rem;">
-                                <span>High-Alt Wind (8+ km)</span>
-                                <span class="control-val" id="val-wind-high">15.0 m/s</span>
-                            </div>
-                            <input type="range" id="input-wind-high" min="-35" max="35" step="1" value="15" style="height: 4px;">
-                        </div>
-                        <div style="margin-top: 0.5rem; text-align: center;">
-                            <div style="font-size: 0.65rem; color: var(--text-secondary); margin-bottom: 2px;">ALTITUDE WIND PROFILE</div>
-                            <canvas id="wind-profile-graph" width="200" height="40" style="border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; background: rgba(0,0,0,0.2);"></canvas>
-                        </div>
-                    </div>
+                    </details>
                     <label class="toggle-switch">
                         <span style="font-size: 0.85rem; font-weight: 500;">Enable PGK Canard Guidance</span>
                         <input type="checkbox" id="toggle-pgk" checked>
@@ -407,46 +413,48 @@
                         HITL: Waiting for USB Serial telemetry...
                     </div>
 
-                    <button class="btn btn-primary" id="btn-program-fuze" style="margin-top: 0.5rem; width: 100%; border-color: var(--op-amber); color: var(--op-amber);">
-                        📡 PROGRAM FUZE
+                    <button class="btn btn-primary btn-program-fuze" id="btn-program-fuze" type="button">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                        PROGRAM FUZE
                     </button>
-                    <div style="display: flex; gap: 0.75rem; margin-top: 0.5rem;">
-                        <button class="btn btn-primary" id="btn-fire-sim" style="flex: 1;" disabled>
+                    <div class="sim-action-row">
+                        <button class="btn btn-primary sim-action-flex" id="btn-fire-sim" type="button" disabled>
                             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             FIRE 155MM SHELL
                         </button>
-                        <button class="btn" id="btn-reset-sim">
+                        <button class="btn" id="btn-reset-sim" type="button">
                             Reset
                         </button>
-                        <button class="btn" id="btn-export-csv" style="border-color: var(--accent-cyan); color: var(--accent-cyan);" title="Export flight telemetry to CSV">
-                            📥 CSV
+                        <button class="btn btn-csv-export" id="btn-export-csv" type="button" title="Export flight telemetry to CSV">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            CSV
                         </button>
                     </div>
-                    <button class="btn" id="btn-comparison-fire" style="margin-top: 0.5rem; width: 100%; border-color: var(--tactical-orange); color: var(--tactical-orange); font-size: 0.72rem;" disabled>
-                        ⚡ DUAL FIRE: PGK vs UNGUIDED COMPARISON
+                    <button class="btn btn-dual-fire" id="btn-comparison-fire" type="button" disabled>
+                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        DUAL FIRE: PGK vs UNGUIDED COMPARISON
                     </button>
 
                     <!-- EW Radar Threats Panel -->
-                    <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-steel);">
-                        <div style="font-size: 0.7rem; font-family: var(--font-mono); color: var(--tactical-amber); margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
-                            <span>⚡ EW THREAT ENVIRONMENT</span>
-                            <span id="ew-status-chip" style="color: var(--tactical-red);">3 EMITTERS ACTIVE</span>
-                        </div>
-                        <div class="control-group">
-                            <div class="control-label">
-                                <span style="font-size: 0.72rem;">Radar Emitter 1 Range</span>
-                                <span class="control-val" id="val-ew1">8.0 km</span>
+                    <details class="sim-accordion">
+                        <summary>EW THREAT ENVIRONMENT (<span id="ew-status-chip" style="color: var(--tactical-red);">3 EMITTERS</span>)</summary>
+                        <div class="sim-accordion-body">
+                            <div class="control-group control-group-compact">
+                                <div class="control-label control-label-sm">
+                                    <span>Radar Emitter 1 Range</span>
+                                    <span class="control-val" id="val-ew1">8.0 km</span>
+                                </div>
+                                <input type="range" id="input-ew1" min="2" max="15" step="0.5" value="8" class="range-compact">
                             </div>
-                            <input type="range" id="input-ew1" min="2" max="15" step="0.5" value="8">
-                        </div>
-                        <div class="control-group">
-                            <div class="control-label">
-                                <span style="font-size: 0.72rem;">Emitter 2 Range</span>
-                                <span class="control-val" id="val-ew2">6.0 km</span>
+                            <div class="control-group control-group-compact">
+                                <div class="control-label control-label-sm">
+                                    <span>Emitter 2 Range</span>
+                                    <span class="control-val" id="val-ew2">6.0 km</span>
+                                </div>
+                                <input type="range" id="input-ew2" min="2" max="15" step="0.5" value="6" class="range-compact">
                             </div>
-                            <input type="range" id="input-ew2" min="2" max="15" step="0.5" value="6">
                         </div>
-                    </div>
+                    </details>
                 </div>
 
                 <!-- Center Panel: 2D/3D Live Trajectory Visualizer -->
@@ -465,16 +473,20 @@
                                 <button class="env-btn" data-env="BORDER" type="button">BORDER</button>
                             </div>
                             <button class="btn env-flir-btn" id="btn-toggle-flir" type="button">FLIR</button>
-                            <button class="btn" id="btn-toggle-cesium" style="padding: 0.3rem 0.6rem; font-size: 0.7rem; border-color: #00e676; color: #00e676; background: rgba(0, 230, 118, 0.08);">
-                                🛰️ Pokhran Satellite Map
+                            <button class="btn btn-cesium-toggle" id="btn-toggle-cesium" type="button">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                Pokhran Satellite Map
                             </button>
                             <div id="cesium-presets-group" style="display: none; gap: 0.25rem; align-items: center;">
-                                <button class="btn" id="btn-cesium-preset-ground" style="padding: 0.25rem 0.45rem; font-size: 0.65rem; border-color: var(--tactical-cyan); color: var(--tactical-cyan); background: rgba(0,229,255,0.08);">🎯 Ground View</button>
-                                <button class="btn" id="btn-cesium-preset-apex" style="padding: 0.25rem 0.45rem; font-size: 0.65rem; border-color: var(--text-dim); color: var(--text-dim);">🚀 Apex Arc</button>
-                                <button class="btn" id="btn-cesium-preset-target" style="padding: 0.25rem 0.45rem; font-size: 0.65rem; border-color: var(--tactical-red); color: var(--tactical-red);">💥 Target Bunker</button>
+                                <button class="btn btn-cesium-preset btn-cesium-preset-cyan" id="btn-cesium-preset-ground" type="button">Ground View</button>
+                                <button class="btn btn-cesium-preset" id="btn-cesium-preset-apex" type="button">Apex Arc</button>
+                                <button class="btn btn-cesium-preset btn-cesium-preset-red" id="btn-cesium-preset-target" type="button">Target Bunker</button>
                             </div>
-                            <button class="btn" id="btn-toggle-view-mode" style="padding: 0.3rem 0.6rem; font-size: 0.7rem; border-color: var(--tactical-cyan); color: var(--tactical-cyan);">
+                            <button class="btn btn-sim-mode" id="btn-toggle-view-mode" type="button">
                                 Switch to 3D Path
+                            </button>
+                            <button class="btn btn-sim-mode" id="btn-toggle-3d-cam" type="button" style="display: none;">
+                                3D Cam: Follow
                             </button>
                             <div class="hud-chip" style="padding: 0.3rem 0.5rem;">
                                 FPS: <span id="hud-fps">60</span>
@@ -1286,6 +1298,24 @@
                         </div>
                     </div>
 
+                </div>
+
+                <!-- Rolling Live Time-Series Sparklines -->
+                <div class="telemetry-sparkline-grid">
+                    <div class="telemetry-sparkline-card">
+                        <div class="telemetry-sparkline-header">
+                            <span>IMU ACCELERATION TRACE (Ax / Ay / Az)</span>
+                            <span id="telem-imu-trace-status">Awaiting frames</span>
+                        </div>
+                        <canvas id="canvas-telem-imu" class="telemetry-sparkline-canvas" width="520" height="110"></canvas>
+                    </div>
+                    <div class="telemetry-sparkline-card">
+                        <div class="telemetry-sparkline-header">
+                            <span>BARO PRESSURE &amp; ALTITUDE TRACE</span>
+                            <span id="telem-baro-trace-status">Awaiting frames</span>
+                        </div>
+                        <canvas id="canvas-telem-baro" class="telemetry-sparkline-canvas" width="520" height="110"></canvas>
+                    </div>
                 </div>
 
                 <!-- Live Stream Log & Rationale -->
@@ -2152,7 +2182,7 @@
     </footer>
 
     <!-- Application Script -->
-    <script type="module" src="js/main.js?v=BUILD13"></script>
+    <script type="module" src="js/main.js?v=BUILD14"></script>
     <!-- Report Preview Overlay -->
     <div id="report-preview-modal" class="report-preview-modal" role="dialog" aria-modal="true" aria-label="Technical Report Preview">
         <div class="report-preview-toolbar">
