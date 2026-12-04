@@ -22,7 +22,13 @@ Auth Test Isolation:
 """
 
 
+import os
+
+
 def pytest_configure(config):
+    # Ensure local .env with ENVIRONMENT=production does not break pytest collection.
+    # Subprocess guard tests in test_auth_guards.py spawn fresh python processes without conftest.
+    os.environ.setdefault("ENVIRONMENT", "development")
     config.addinivalue_line(
         "markers",
         "auth: tests that require AUTH_ENABLED=True and DEMO_MODE=true"

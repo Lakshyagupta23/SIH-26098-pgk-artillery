@@ -61,7 +61,7 @@ def _run_single_mc_iteration(kwargs):
     # 1. Run Unguided Shot
     engine.init_flight(customAngle=angle, customWindX=windX, customWindZ=windZ, customPgk=False, customMv=mv)
     stepsU = 0
-    while not engine.state.detonated and stepsU < 4000:
+    while not engine.state.detonated and not getattr(engine.state, 'flightEnded', False) and stepsU < 4000:
         engine.step(0.1)
         stepsU += 1
         
@@ -80,7 +80,7 @@ def _run_single_mc_iteration(kwargs):
     engine.init_flight(customAngle=angle, customWindX=windX, customWindZ=windZ, customPgk=True, customMv=mv)
     stepsG = 0
     traj = []
-    while not engine.state.detonated and stepsG < 4000:
+    while not engine.state.detonated and not getattr(engine.state, 'flightEnded', False) and stepsG < 4000:
         engine.step(0.1)
         if stepsG % 4 == 0:  # decimate for rendering performance
             traj.append([float(engine.state.x), float(engine.state.y), float(engine.state.z)])
@@ -161,12 +161,14 @@ class BallisticsEngine:
         self.canardMaxDeflection = HARDWARE_CONFIG.actuator_max_deflection_deg
         self.navGain = HARDWARE_CONFIG.nav_gain
         
-        # Fuze Settings
+        # Fuze & ESAD Settings
         self.fuzeMode = 'PROXIMITY'
         self.proximityHeight = 12.0
         self.fuzeDelayMs = 25
         self.programmedFlightTime = 60.0
         self.navigationMode = 'NORMAL'
+        self.initialSetbackG = 18450.0
+        self.initialSpinHz = 260.0
 
         self.random_seed = 42
         self.runId = None
@@ -250,7 +252,7 @@ class BallisticsEngine:
             
         return 827 if math.isnan(mv2) else mv2
 
-    def init_flight(self, customAngle=None, customWindX=None, customWindZ=None, customPgk=None, customMv=None):
+    def init_flight(self, customAngle=None, customWindX=None, customWindZ=None, customPgk=None, customMv=None, customSetbackG=None, customSpinHz=None):
         angle = customAngle if customAngle is not None else self.launchElevationDeg
         elevationRad = math.radians(angle)
         
@@ -265,27 +267,34 @@ class BallisticsEngine:
         v0 = self.muzzleVelocity
 
         pgkOn = customPgk if customPgk is not None else self.isPGKEnabled
+        setback_g = customSetbackG if customSetbackG is not None else self.initialSetbackG
+        spin_hz = customSpinHz if customSpinHz is not None else self.initialSpinHz
+        vx0 = v0 * math.cos(elevationRad)
+        vy0 = v0 * math.sin(elevationRad)
 
         self.state = PhysicsState(
             time=0,
             x=0, y=5.0, z=0,
-            vx=v0 * math.cos(elevationRad),
-            vy=v0 * math.sin(elevationRad),
+            vx=vx0,
+            vy=vy0,
             vz=0,
             speed=v0,
             mach=v0 / math.sqrt(self.gamma * self.R_air * max(216.65, 288.15 - 0.0065 * 5.0)),
             pitch=angle,
             yaw=0,
-            spinRateHz=260,
+            spinRateHz=spin_hz,
             canardPitchDeg=0,
             canardYawDeg=0,
             canardRollDeg=0,
-            gForceAxial=18450,
-            gnssLock=True,
-            ekfStateX=0, ekfStateZ=0,
+            gForceAxial=setback_g,
+            gnssLock=(self.navigationMode != 'DENIED'),
+            ekfStateX=0, ekfStateY=5.0, ekfStateZ=0,
+            ekfVx=vx0, ekfVy=vy0, ekfVz=0,
             ekfCov=10.0,
             insDriftErrorX=0, insDriftErrorZ=0,
             isArmed=False,
+            esadState=ESADState.SAFE,
+            flightEnded=False,
             detonated=False,
             detonationMode=None,
             detonationPoint=None,
@@ -295,30 +304,54 @@ class BallisticsEngine:
         
         self.esad = ESAD()
         # Simulated setback pulse from muzzle exit
-        self.esad.update(time=0, g_force_axial=self.state.gForceAxial, spin_hz=self.state.spinRateHz)
-        self.state.isArmed = (self.esad.state == ESADState.ARMED)
+        self.state.esadState = self.esad.update(time=0, g_force_axial=self.state.gForceAxial, spin_hz=self.state.spinRateHz)
+        self.state.isArmed = (self.state.esadState == ESADState.ARMED)
 
         self.history = [self.state]
 
+    def _wind_at_altitude(self, alt):
+        if not self.isWindShearEnabled:
+            return self.windSpeedX, self.windSpeedZ
+        def lerp(a, b, t): return a + (b - a) * max(0, min(1, t))
+        if alt < 4000:
+            return lerp(self.windSpeedX, self.windLowX, alt / 4000), lerp(self.windSpeedZ, self.windLowZ, alt / 4000)
+        elif alt < 8000:
+            return lerp(self.windLowX, self.windMedX, (alt - 4000) / 4000), lerp(self.windLowZ, self.windMedZ, (alt - 4000) / 4000)
+        return lerp(self.windMedX, self.windHighX, min(1, (alt - 8000) / 4000)), lerp(self.windMedZ, self.windHighZ, min(1, (alt - 8000) / 4000))
+
+    def _compute_accel(self, y, vx, vy, vz, newSpinHz, aCanardX, aCanardY, aCanardZ, wx_c, wy_c, wz_c):
+        windX, windZ = self._wind_at_altitude(y)
+        vRelX = vx - windX
+        vRelY = vy
+        vRelZ = vz - windZ
+        speedRel = math.sqrt(vRelX**2 + vRelY**2 + vRelZ**2)
+        if speedRel > 1e-6:
+            rho = self.get_air_density(y)
+            Cd = self.get_drag_coefficient(speedRel, y)
+            F_drag = 0.5 * rho * speedRel * speedRel * self.area * Cd
+            aDragX = -(F_drag / self.mass) * (vRelX / speedRel)
+            aDragY = -(F_drag / self.mass) * (vRelY / speedRel)
+            aDragZ = -(F_drag / self.mass) * (vRelZ / speedRel)
+            aMagnusZ = 0.00035 * (newSpinHz / 250.0) * speedRel
+        else:
+            aDragX = aDragY = aDragZ = aMagnusZ = 0.0
+
+        aCoriolisX = -2.0 * (wy_c * vz - wz_c * vy)
+        aCoriolisY = -2.0 * (wz_c * vx - wx_c * vz)
+        aCoriolisZ = -2.0 * (wx_c * vy - wy_c * vx)
+
+        ax = aDragX + aCanardX + aCoriolisX
+        ay = -self.g0 + aDragY + aCanardY + aCoriolisY
+        az = aDragZ + aMagnusZ + aCanardZ + aCoriolisZ
+        return ax, ay, az
+
     def step(self, dt=0.04):
-        if not self.state or self.state.detonated:
+        if not self.state or self.state.detonated or getattr(self.state, 'flightEnded', False):
             return self.state
 
         s = self.state
 
-        currentWindX = self.windSpeedX
-        currentWindZ = self.windSpeedZ
-        if self.isWindShearEnabled:
-            def lerp(a, b, t): return a + (b - a) * max(0, min(1, t))
-            if s.y < 4000:
-                currentWindX = lerp(self.windSpeedX, self.windLowX, s.y / 4000)
-                currentWindZ = lerp(self.windSpeedZ, self.windLowZ, s.y / 4000)
-            elif s.y < 8000:
-                currentWindX = lerp(self.windLowX, self.windMedX, (s.y - 4000) / 4000)
-                currentWindZ = lerp(self.windLowZ, self.windMedZ, (s.y - 4000) / 4000)
-            else:
-                currentWindX = lerp(self.windMedX, self.windHighX, min(1, (s.y - 8000) / 4000))
-                currentWindZ = lerp(self.windMedZ, self.windHighZ, min(1, (s.y - 8000) / 4000))
+        currentWindX, currentWindZ = self._wind_at_altitude(s.y)
 
         vRelX = s.vx - currentWindX
         vRelY = s.vy
@@ -326,6 +359,14 @@ class BallisticsEngine:
         speedRel = math.sqrt(vRelX**2 + vRelY**2 + vRelZ**2)
 
         if speedRel < 1.0 or s.y < 0:
+            if not s.isArmed:
+                s.flightEnded = True
+                s.detonated = False
+                s.detonationMode = f"SAFE IMPACT (UNARMED DUD - ESAD {self.esad.state})"
+                s.detonationPoint = {'x': s.x, 'y': max(0, s.y), 'z': s.z}
+                self.history.append(copy.deepcopy(s))
+                return s
+
             if getattr(self, 'fuzeMode', '') == 'DELAY':
                 if not getattr(s, 'impacted', False):
                     s.impacted = True
@@ -348,6 +389,7 @@ class BallisticsEngine:
                 if s.time - s.impactTime >= (delaySec + jitterSec):
                     if not s.detonated:
                         s.detonated = True
+                        s.flightEnded = True
                         s.detonationMode = f"DELAY ({getattr(self, 'fuzeDelayMs', 0.0)}ms)"
                         s.detonationPoint = {'x': s.x, 'y': s.y, 'z': s.z}
                 self.history.append(copy.deepcopy(s))
@@ -355,6 +397,7 @@ class BallisticsEngine:
             else:
                 if not s.detonated:
                     s.detonated = True
+                    s.flightEnded = True
                     s.detonationMode = 'POINT_DETONATION (IMPACT)'
                     s.detonationPoint = {'x': s.x, 'y': max(0, s.y), 'z': s.z}
                 self.history.append(copy.deepcopy(s))
@@ -369,7 +412,7 @@ class BallisticsEngine:
         aDragY = -(F_drag / self.mass) * (vRelY / speedRel)
         aDragZ = -(F_drag / self.mass) * (vRelZ / speedRel)
 
-        newSpinHz = max(40, s.spinRateHz - 1.2 * dt)
+        newSpinHz = max(0.0, s.spinRateHz - 1.2 * dt) if s.spinRateHz < 40.0 else max(40.0, s.spinRateHz - 1.2 * dt)
         aMagnusZ = 0.00035 * (newSpinHz / 250) * speedRel
 
         aCanardX, aCanardY, aCanardZ = 0, 0, 0
@@ -381,15 +424,25 @@ class BallisticsEngine:
             
             uncIns = getattr(self, 'uncInsDrift', 0.05) if getattr(self, 'isUncertaintyActive', True) else 0.0
             uncGnss = getattr(self, 'uncGnss', 4.0) if getattr(self, 'isUncertaintyActive', True) else 0.0
+            uncBaro = getattr(self, 'uncSensor', 0.5) if getattr(self, 'isUncertaintyActive', True) else 0.0
             
             s.insDriftErrorX += uncIns * (random.random() - 0.5) * dt
             s.insDriftErrorZ += uncIns * (random.random() - 0.5) * dt
             
-            s.ekfStateX += (s.vx + s.insDriftErrorX) * dt
-            s.ekfStateZ += (s.vz + s.insDriftErrorZ) * dt
+            s.ekfVx = s.vx + s.insDriftErrorX
+            s.ekfVy = s.vy
+            s.ekfVz = s.vz + s.insDriftErrorZ
+            s.ekfStateX += s.ekfVx * dt
+            s.ekfStateY = getattr(s, 'ekfStateY', s.y) + s.ekfVy * dt
+            s.ekfStateZ += s.ekfVz * dt
             s.ekfCov += 2.0 * dt
+
+            # Barometric altitude constraint (active even during GNSS denial)
+            baroZ = s.y + (random.gauss(0, uncBaro) if uncBaro > 0 else 0.0)
+            s.ekfStateY = s.ekfStateY + 0.35 * (baroZ - s.ekfStateY)
             
             if getattr(self, 'navigationMode', 'NORMAL') != 'DENIED':
+                s.gnssLock = True
                 if getattr(self, 'navigationMode', 'NORMAL') == 'DEGRADED':
                     uncGnss *= 5.0
                     R = 50.0
@@ -410,16 +463,18 @@ class BallisticsEngine:
                 
                 s.insDriftErrorX *= 0.95
                 s.insDriftErrorZ *= 0.95
+            else:
+                s.gnssLock = False
 
             dx = self.targetDistance - s.ekfStateX
-            dy = self.targetAltitude - s.y
+            dy = self.targetAltitude - s.ekfStateY
             dz = 0 - s.ekfStateZ
             dist = math.sqrt(dx*dx + dy*dy + dz*dz)
             
-            losRatePitch = (dy * s.vx - dx * s.vy) / (dx*dx + dy*dy + 1e-6)
-            losRateYaw = (dz * s.vx - dx * s.vz) / (dx*dx + dz*dz + 1e-6)
+            losRatePitch = (dy * s.ekfVx - dx * s.ekfVy) / (dx*dx + dy*dy + 1e-6)
+            losRateYaw = (dz * s.ekfVx - dx * s.ekfVz) / (dx*dx + dz*dz + 1e-6)
             
-            Vc = (dx * s.vx + dy * s.vy + dz * s.vz) / (dist + 1e-6)
+            Vc = (dx * s.ekfVx + dy * s.ekfVy + dz * s.ekfVz) / (dist + 1e-6)
             
             N = self.navGain
             aCmdPitch = N * Vc * losRatePitch + self.g0 * math.cos(math.radians(s.pitch))
@@ -462,35 +517,49 @@ class BallisticsEngine:
         wy_c = self.omegaEarth * math.sin(latRad)
         wz_c = -self.omegaEarth * math.cos(latRad) * math.sin(azRad)
 
-        aCoriolisX = -2.0 * (wy_c * s.vz - wz_c * s.vy)
-        aCoriolisY = -2.0 * (wz_c * s.vx - wx_c * s.vz)
-        aCoriolisZ = -2.0 * (wx_c * s.vy - wy_c * s.vx)
+        # 4th-Order Runge-Kutta (RK4) numerical integration for 3-DOF kinematics
+        k1_x, k1_y, k1_z = s.vx, s.vy, s.vz
+        k1_ax, k1_ay, k1_az = self._compute_accel(s.y, s.vx, s.vy, s.vz, newSpinHz, aCanardX, aCanardY, aCanardZ, wx_c, wy_c, wz_c)
 
-        ax = aDragX + aCanardX + aCoriolisX
-        ay = -self.g0 + aDragY + aCanardY + aCoriolisY
-        az = aDragZ + aMagnusZ + aCanardZ + aCoriolisZ
+        half_dt = 0.5 * dt
+        y2 = s.y + half_dt * k1_y
+        vx2, vy2, vz2 = s.vx + half_dt * k1_ax, s.vy + half_dt * k1_ay, s.vz + half_dt * k1_az
+        k2_x, k2_y, k2_z = vx2, vy2, vz2
+        k2_ax, k2_ay, k2_az = self._compute_accel(y2, vx2, vy2, vz2, newSpinHz, aCanardX, aCanardY, aCanardZ, wx_c, wy_c, wz_c)
 
-        gForceAxial = math.sqrt(ax*ax + ay*ay + az*az) / self.g0
+        y3 = s.y + half_dt * k2_y
+        vx3, vy3, vz3 = s.vx + half_dt * k2_ax, s.vy + half_dt * k2_ay, s.vz + half_dt * k2_az
+        k3_x, k3_y, k3_z = vx3, vy3, vz3
+        k3_ax, k3_ay, k3_az = self._compute_accel(y3, vx3, vy3, vz3, newSpinHz, aCanardX, aCanardY, aCanardZ, wx_c, wy_c, wz_c)
 
-        s.vx += ax * dt
-        s.vy += ay * dt
-        s.vz += az * dt
+        y4 = s.y + dt * k3_y
+        vx4, vy4, vz4 = s.vx + dt * k3_ax, s.vy + dt * k3_ay, s.vz + dt * k3_az
+        k4_x, k4_y, k4_z = vx4, vy4, vz4
+        k4_ax, k4_ay, k4_az = self._compute_accel(y4, vx4, vy4, vz4, newSpinHz, aCanardX, aCanardY, aCanardZ, wx_c, wy_c, wz_c)
 
-        s.x += s.vx * dt
-        s.y += s.vy * dt
-        s.z += s.vz * dt
+        gForceAxial = math.sqrt(k1_ax*k1_ax + k1_ay*k1_ay + k1_az*k1_az) / self.g0
+
+        s.x += (dt / 6.0) * (k1_x + 2.0 * k2_x + 2.0 * k3_x + k4_x)
+        s.y += (dt / 6.0) * (k1_y + 2.0 * k2_y + 2.0 * k3_y + k4_y)
+        s.z += (dt / 6.0) * (k1_z + 2.0 * k2_z + 2.0 * k3_z + k4_z)
+
+        s.vx += (dt / 6.0) * (k1_ax + 2.0 * k2_ax + 2.0 * k3_ax + k4_ax)
+        s.vy += (dt / 6.0) * (k1_ay + 2.0 * k2_ay + 2.0 * k3_ay + k4_ay)
+        s.vz += (dt / 6.0) * (k1_az + 2.0 * k2_az + 2.0 * k3_az + k4_az)
 
         s.time += dt
 
         s.pitch = math.degrees(math.atan2(s.vy, s.vx))
         s.yaw = math.degrees(math.atan2(s.vz, s.vx))
 
-        s.isArmed = (self.esad.update(s.time, gForceAxial, newSpinHz) == ESADState.ARMED)
+        s.esadState = self.esad.update(s.time, gForceAxial, newSpinHz)
+        s.isArmed = (s.esadState == ESADState.ARMED)
 
         uncSensor = getattr(self, 'uncSensor', 0.5) if getattr(self, 'isUncertaintyActive', True) else 0.0
         sensedHeight = s.y + random.gauss(0, uncSensor)
         if s.isArmed and self.fuzeMode == 'PROXIMITY' and sensedHeight <= self.proximityHeight and s.vy < 0:
             s.detonated = True
+            s.flightEnded = True
             s.detonationMode = f"PROXIMITY AIRBURST (HoB: {self.proximityHeight}m)"
             s.detonationPoint = {'x': s.x, 'y': s.y, 'z': s.z}
             
@@ -498,6 +567,7 @@ class BallisticsEngine:
         jitterSec = random.gauss(0, uncTiming) / 1000.0
         if s.isArmed and self.fuzeMode == 'TIME' and s.time >= (self.programmedFlightTime + jitterSec):
             s.detonated = True
+            s.flightEnded = True
             s.detonationMode = f"TIME AIRBURST ({self.programmedFlightTime}s)"
             s.detonationPoint = {'x': s.x, 'y': s.y, 'z': s.z}
 
@@ -516,7 +586,7 @@ class BallisticsEngine:
     def run_full_simulation(self, customAngle=None, customWindX=None, customWindZ=None, customPgk=None):
         self.init_flight(customAngle, customWindX, customWindZ, customPgk)
         stepCount = 0
-        while not self.state.detonated and stepCount < 10000:
+        while not self.state.detonated and not getattr(self.state, 'flightEnded', False) and stepCount < 10000:
             self.step(0.04)
             stepCount += 1
         return self.history
@@ -529,14 +599,14 @@ class BallisticsEngine:
             mv = nominal_mv + offset
             
             # unguided
-            self.init_flight(customAngle=self.launchElevationDeg, customPgk=False, customMuzzle=mv)
-            while self.state.y >= 0 and self.state.time < 200.0:
+            self.init_flight(customAngle=self.launchElevationDeg, customPgk=False, customMv=mv)
+            while not self.state.detonated and not getattr(self.state, 'flightEnded', False) and self.state.time < 200.0:
                 self.step(0.1)
             dist_unguided = self.state.x
             
             # guided
-            self.init_flight(customAngle=self.launchElevationDeg, customPgk=True, customMuzzle=mv)
-            while self.state.y >= 0 and self.state.time < 200.0:
+            self.init_flight(customAngle=self.launchElevationDeg, customPgk=True, customMv=mv)
+            while not self.state.detonated and not getattr(self.state, 'flightEnded', False) and self.state.time < 200.0:
                 self.step(0.1)
             dist_guided = self.state.x
             

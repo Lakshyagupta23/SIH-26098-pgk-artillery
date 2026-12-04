@@ -20,7 +20,7 @@ export class EngineeringModule {
         try {
             const [reqRes, bomRes] = await Promise.all([
                 fetch('/api/requirements'),
-                fetch('/api/manufacturing/bom')
+                fetch('/api/bom')
             ]);
             
             const reqData = await reqRes.json();
@@ -31,8 +31,9 @@ export class EngineeringModule {
                 this.renderRequirements();
             }
             
-            if (bomData.status === 'success') {
-                this.bom = bomData.bom.components;
+            const bomItems = bomData.data || (bomData.bom && bomData.bom.components);
+            if (bomData.status === 'success' && bomItems) {
+                this.bom = bomItems;
                 this.renderBOM(bomData.total_mass, bomData.total_power, bomData.total_cost);
             }
             

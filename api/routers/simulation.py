@@ -55,6 +55,8 @@ async def simulate(params: SimulationConfig):
         engine.navigationMode = params.navigation_mode
         engine.proximityHeight = params.proximity_height
         engine.programmedFlightTime = params.programmed_flight_time
+        engine.initialSetbackG = params.initial_setback_g
+        engine.initialSpinHz = params.initial_spin_hz
 
         # Uncertainty parameters (P1-03)
         u = params.uncertainty
@@ -71,7 +73,7 @@ async def simulate(params: SimulationConfig):
         engine.init_flight()
 
         dt = 0.04
-        while engine.state.time < 180 and not getattr(engine.state, 'detonated', False):
+        while engine.state.time < 180 and not getattr(engine.state, 'detonated', False) and not getattr(engine.state, 'flightEnded', False):
             engine.step(dt)
 
         history_data = []

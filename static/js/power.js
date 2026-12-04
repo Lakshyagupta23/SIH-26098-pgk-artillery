@@ -7,8 +7,9 @@ export async function renderPowerBudget() {
         const response = await fetch('/api/power');
         if (response.ok) {
             const data = await response.json();
-            if (data.status === "success" && data.subsystems) {
-                powerData = data.subsystems.map(s => ({
+            const rawSubsystems = data.data || data.subsystems || [];
+            if (data.status === "success" && rawSubsystems.length > 0) {
+                powerData = rawSubsystems.map(s => ({
                     subsystem: s.name,
                     nominal: s.nominal_power_mw,
                     peak: s.peak_power_mw,

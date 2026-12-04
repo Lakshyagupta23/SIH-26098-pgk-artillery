@@ -50,7 +50,7 @@ export async function generateAndPrintReport() {
     const bomRows = bomItems.map(b => `<tr>
         <td>${b.component_id}</td><td>${b.category}</td><td>${b.representative_part}</td>
         <td>${b.supplier || "—"}</td><td style="text-align:center">${b.quantity}</td>
-        <td style="text-align:right">Rs.${b.unit_cost?.toFixed(0)}</td>
+        <td style="text-align:right">$${b.unit_cost?.toFixed(0)}</td>
         <td style="text-align:right">${b.mass_g}g</td>
         <td style="text-align:center">${b.confidence}</td>
     </tr>`).join("");
@@ -190,7 +190,7 @@ export async function generateAndPrintReport() {
             <tr><td>Weight (BOM sum)</td><td>${(totalMass/1000)?.toFixed(2)} kg</td><td>DESIGN ESTIMATE</td></tr>
             <tr><td>Power Nominal</td><td>${(totalNominal/1000)?.toFixed(2)} W</td><td>DESIGN ESTIMATE</td></tr>
             <tr><td>Power Peak</td><td>${(totalPeak/1000)?.toFixed(2)} W</td><td>DESIGN ESTIMATE</td></tr>
-            <tr><td>BOM Cost (Prototype)</td><td>Rs.${totalCost?.toFixed(0)}</td><td>DESIGN ESTIMATE</td></tr>
+            <tr><td>BOM Cost (Concept Military)</td><td>$${totalCost?.toFixed(0)} USD (Target scale: &lt;$1,500)</td><td>DESIGN ESTIMATE</td></tr>
         </table>
     </div>
 
@@ -199,7 +199,7 @@ export async function generateAndPrintReport() {
         <table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:0.75rem">
             <thead><tr style="background:#f5f5f5"><th>ID</th><th>Category</th><th>Part</th><th>Supplier</th><th>Qty</th><th>Cost</th><th>Mass</th><th>Confidence</th></tr></thead>
             <tbody>${bomRows}
-                <tr style="font-weight:bold;background:#f5f5f5"><td colspan="5">TOTAL</td><td>Rs.${totalCost?.toFixed(0)}</td><td>${totalMass?.toFixed(0)}g</td><td>—</td></tr>
+                <tr style="font-weight:bold;background:#f5f5f5"><td colspan="5">TOTAL</td><td>$${totalCost?.toFixed(0)}</td><td>${totalMass?.toFixed(0)}g</td><td>—</td></tr>
             </tbody>
         </table>
 

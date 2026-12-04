@@ -23,6 +23,9 @@ export class TelemetryModule {
         this.roll = 0;
         this.temperature = 25.0;
         this.pressure = 1013.25;
+        this.altitude = 0.0;
+        this.gpsFix = false;
+        this.gpsSats = 0;
 
         // DOM elements
         this.btnConnectUsb = document.getElementById('btn-connect-usb');
@@ -229,6 +232,8 @@ export class TelemetryModule {
         // Format 3: [GPS] Waiting for satellite fix... or GPS coordinates
         if (line.includes('[GPS]')) {
             if (line.includes('Waiting for satellite fix') || line.includes('Searching') || line.includes('No fix')) {
+                this.gpsFix = false;
+                this.gpsSats = 0;
                 if (this.valGpsStatus) {
                     this.valGpsStatus.textContent = 'Searching for Satellites...';
                     this.valGpsStatus.style.color = 'var(--op-amber)';
@@ -239,6 +244,8 @@ export class TelemetryModule {
                 const matchLon = line.match(/(?:Lon(?:gitude)?)\s*[:=]\s*([-\d.]+)/i);
                 const matchSats = line.match(/(?:Sats?|Satellites?)\s*[:=]\s*(\d+)/i);
 
+                this.gpsFix = true;
+                this.gpsSats = matchSats ? parseInt(matchSats[1], 10) : 6;
                 if (this.valGpsStatus) {
                     this.valGpsStatus.textContent = '3D Fix Acquired (NavIC/GPS)';
                     this.valGpsStatus.style.color = 'var(--op-green)';
@@ -247,6 +254,7 @@ export class TelemetryModule {
                 if (matchLon && this.valGpsLon) this.valGpsLon.textContent = matchLon[1];
                 if (matchSats && this.valGpsSats) this.valGpsSats.textContent = `${matchSats[1]} Sats`;
             }
+            this.emitHardwareTelemetry('GPS');
             return;
         }
 
@@ -297,6 +305,7 @@ export class TelemetryModule {
 
         // Redraw attitude horizon
         this.drawAttitudeIndicator(this.pitch, this.roll);
+        this.emitHardwareTelemetry('MPU');
     }
 
     updateBmpMetrics() {
@@ -305,12 +314,32 @@ export class TelemetryModule {
 
         // Barometric formula for altitude AGL (assuming QNH 1013.25 hPa)
         const alt = 44330.0 * (1.0 - Math.pow(this.pressure / 1013.25, 0.190284));
+        this.altitude = alt;
         if (this.valBmpAlt) this.valBmpAlt.textContent = `${alt.toFixed(1)} m`;
 
         // Air density rho = P / (R * T)
         const T_kelvin = this.temperature + 273.15;
         const rho = (this.pressure * 100.0) / (287.05 * T_kelvin);
         if (this.valBmpDensity) this.valBmpDensity.textContent = `${rho.toFixed(3)} kg/m³`;
+        this.emitHardwareTelemetry('BMP');
+    }
+
+    emitHardwareTelemetry(source) {
+        window.dispatchEvent(new CustomEvent('aegis-hardware-telemetry', {
+            detail: {
+                source,
+                accel: { ...this.accel },
+                gyro: { ...this.gyro },
+                pitch: this.pitch,
+                roll: this.roll,
+                temperature: this.temperature,
+                pressure: this.pressure,
+                altitude: this.altitude,
+                gpsFix: this.gpsFix,
+                gpsSats: this.gpsSats,
+                packetCount: this.packetCount
+            }
+        }));
     }
 
     // ============================================================

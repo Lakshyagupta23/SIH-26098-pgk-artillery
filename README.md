@@ -5,7 +5,7 @@
 [![Database](https://img.shields.io/badge/SQLite%20%2F%20SQLAlchemy-2.0-red.svg)](https://www.sqlalchemy.org/)
 [![Docker](https://img.shields.io/badge/Docker-Deployable-2496ED.svg)](https://www.docker.com/)
 [![Compliance](https://img.shields.io/badge/Safety-MIL--STD--1316%20%7C%20STANAG%204187-orange.svg)]()
-[![SIH Problem Statement](https://img.shields.io/badge/SIH%202024-PS--26098-darkgreen.svg)]()
+[![SIH Problem Statement](https://img.shields.io/badge/SIH%202026-PS--26098-darkgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
 An end-to-end engineering platform and high-fidelity exterior ballistics simulator for the **AEGIS-155**, a strap-on Precision Guidance Kit (PGK) and Multi-Mode Electronic Fuze designed for standard 155mm artillery shells (NATO standard / Indian Artillery platforms such as Bofors FH-77B, Dhanush, ATAGS, and K9 Vajra-T).
@@ -19,7 +19,7 @@ Developed for **Smart India Hackathon (Problem Statement 26098)**, AEGIS-155 bri
 - [Mission Overview & Operational Problem](#mission-overview--operational-problem)
 - [Key Features](#key-features)
 - [System Architecture](#system-architecture)
-  - [1. 6-DOF Exterior Ballistics & Aerodynamics Engine](#1-6-dof-exterior-ballistics--aerodynamics-engine)
+  - [1. 3-DOF Reduced-Order Exterior Ballistics Engine](#1-3-dof-reduced-order-exterior-ballistics-engine)
   - [2. Guidance, Navigation & Control (GNC)](#2-guidance-navigation--control-gnc)
   - [3. Electronic Safe, Arm, and Detonate (ESAD) Architecture](#3-electronic-safe-arm-and-detonate-esad-architecture)
   - [4. Multi-Mode Smart Fuze Capabilities](#4-multi-mode-smart-fuze-capabilities)
@@ -53,13 +53,13 @@ This results in a typical unguided **CEP50 exceeding 150 to 250 meters**, necess
 - Employs a free-spinning nose canard assembly that de-spins relative to the 15,000+ RPM shell body.
 - Uses aerodynamic drag and steerable canard lift to perform continuous trajectory corrections in both range and deflection.
 - Incorporates military-grade ESAD safety logic with dual environmental sensing.
-- Engineered for a target production cost under **$1,500 USD per unit**.
+- Engineered for a volume production target under **$1,500 USD per unit** (~Rs. 83,000), with a preliminary military concept BOM of **~$4,495 USD** and an inert benchtop PoC costing **~$45 USD**.
 
 ---
 
 ## Key Features
 
-- **Authoritative Mathematical Modeling:** True Modified Point Mass (MPM) 6-DOF non-linear equations of motion incorporating Coriolis, Magnus, variable atmospheric density, and Mach-dependent aerodynamic drag tables.
+- **Authoritative Mathematical Modeling:** 3-DOF reduced-order modified point-mass (MPM) trajectory engine (6-DOF rigid-body extension planned) incorporating Coriolis, Magnus approximation, variable 1976 ISA atmospheric density, and Mach-dependent aerodynamic drag tables.
 - **Hybrid GNSS / INS Extended Kalman Filter (EKF):** Tightly integrates simulated multi-constellation GNSS (GPS/NavIC) with high-G strapdown inertial measurement units to provide robust state estimation even through GNSS jamming scenarios.
 - **MIL-STD-1316 / STANAG 4187 Compliance:** Complete Electronic Safe, Arm, and Detonate (ESAD) software state machine enforcing dual physical arming environments (setback G-switch + spin sensor) with safe-separation timer and dud-prevention fail-safes.
 - **Parallelized Monte Carlo Analysis:** Multi-process batch runner simulating 100+ to 1,000+ trajectory shots across stochastic environmental perturbations, computing CEP50, CEP90, range error, and deflection error.
@@ -95,7 +95,7 @@ This results in a typical unguided **CEP50 exceeding 150 to 250 meters**, necess
          v                                   v                v                             v
 +------------------+              +--------------------+  +----------------------+  +----------------+
 |  physics.py      |              |  esad.py           |  |  database.py         |  | hardware_      |
-|  - 6-DOF MPM     |              |  - MIL-STD-1316    |  |  - SQLAlchemy ORM    |  | gateway.py     |
+|  - 3-DOF MPM     |              |  - MIL-STD-1316    |  |  - SQLAlchemy ORM    |  | gateway.py     |
 |  - Mach Drag     |              |  - Dual Arming     |  |  - Alembic Schema    |  | - Packet Parse |
 |  - Magnus/Coriolis              |  - HV Isolation    |  |  - Replay Provenance |  | - CRC Check    |
 |  - EKF GNSS/INS  |              |  - Safe Separation |  |  - Audit Log Trail   |  | - Sensor Biases|
@@ -104,9 +104,9 @@ This results in a typical unguided **CEP50 exceeding 150 to 250 meters**, necess
 
 ---
 
-### 1. 6-DOF Exterior Ballistics & Aerodynamics Engine
+### 1. 3-DOF Reduced-Order Exterior Ballistics Engine
 
-The core ballistics module (`physics.py`) provides the authoritative physical and mathematical truth for projectile flight dynamics.
+The core ballistics module (`physics.py`) provides the authoritative 3-DOF reduced-order physical and mathematical model for projectile flight dynamics (full 6-DOF rigid-body aerodynamic moment modeling is planned as a future extension).
 
 #### Primary Aerodynamic & Environmental Forces Modeled:
 1. **Aerodynamic Drag:**
@@ -125,8 +125,8 @@ The core ballistics module (`physics.py`) provides the authoritative physical an
 
 ### 2. Guidance, Navigation & Control (GNC)
 
-- **Canard Actuation Assembly (CAA):** The front guidance section features 4 aerodynamic canards mounted on a rotating sleeve that is decoupled from the main shell body via high-speed bearings. Canard deflection adjusts both pitch and yaw trim angles.
-- **Roll De-Spin Control:** Employs counter-torque aerofoil control to nullify spin on the guidance section, allowing standard commercial-grade IMU sensors to operate without saturation.
+- **Canard Actuation Assembly (CAA):** The front guidance section features 4 servo-actuated aerodynamic canards mounted on a bearing-decoupled sleeve that isolates the guidance nose from the 15,000+ RPM shell body. Independent pitch and yaw canard deflections (+/- 15 deg, slew-rate limited) steer the projectile mid-flight.
+- **Roll De-Spin Control:** Counter-torque aerodynamics and precision ball bearings keep the nose assembly roll-stabilized relative to the spinning shell body, allowing standard commercial-grade IMU sensors to operate without saturation.
 - **Hybrid Navigation (EKF):**
   - **Sensors:** 3-axis high-G accelerometers, 3-axis rate gyros, barometric altimeter, and multi-GNSS receiver.
   - **State Vector:** Position $(x, y, z)$, Velocity $(v_x, v_y, v_z)$, Attitude quaternions, and sensor bias estimates.
@@ -249,7 +249,7 @@ AUTH_ENABLED=True DEMO_MODE=true pytest -m auth -v
 ```
 
 ### Test Coverage Highlights:
-- `tests/test_physics.py`: Validates 6-DOF trajectory integration, drag tables, and energy conservation.
+- `tests/test_physics.py`: Validates 3-DOF trajectory integration, drag tables, and boundary conditions.
 - `tests/test_esad.py`: Verifies two-environment arming logic, premature trigger lockouts, and capacitor drain.
 - `tests/test_monte_carlo.py`: Tests dispersion statistics, random seed determinism, and CEP calculation.
 - `tests/test_api.py`: Validates FastAPI contracts, request validation, and response schemas.
@@ -383,7 +383,7 @@ SIH-26098-pgk-artillery/
 ├── hardware_gateway.py        # Telemetry receiver and fault injection
 ├── main.py                    # Application entrypoint and lifecycle orchestration
 ├── models.py                  # SQLAlchemy database models (audit logs, runs, users)
-├── physics.py                 # Authoritative 6-DOF exterior ballistics engine
+├── physics.py                 # Authoritative 3-DOF reduced-order ballistics engine
 ├── Dockerfile                 # Multi-stage production container definition
 ├── requirements.txt           # Python package dependencies
 ├── start.bat                  # Windows launch script
