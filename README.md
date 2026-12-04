@@ -4,13 +4,13 @@
 [![Framework](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![Database](https://img.shields.io/badge/SQLite%20%2F%20SQLAlchemy-2.0-red.svg)](https://www.sqlalchemy.org/)
 [![Docker](https://img.shields.io/badge/Docker-Deployable-2496ED.svg)](https://www.docker.com/)
-[![Compliance](https://img.shields.io/badge/Safety-MIL--STD--1316%20%7C%20STANAG%204187-orange.svg)]()
+[![Design Standards](https://img.shields.io/badge/Standards_Ref-MIL--STD--1316%20%7C%20STANAG%204187-orange.svg)]()
 [![SIH Problem Statement](https://img.shields.io/badge/SIH%202026-PS--26098-darkgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
-An end-to-end engineering platform and high-fidelity exterior ballistics simulator for the **AEGIS-155**, a strap-on Precision Guidance Kit (PGK) and Multi-Mode Electronic Fuze designed for standard 155mm artillery shells (NATO standard / Indian Artillery platforms such as Bofors FH-77B, Dhanush, ATAGS, and K9 Vajra-T).
+An end-to-end engineering platform and Software-in-the-Loop (SIL) exterior ballistics simulator for the **AEGIS-155**, a conceptual strap-on Precision Guidance Kit (PGK) and Multi-Mode Electronic Fuze designed for standard 155mm artillery shells (target STANAG 2921 / NATO fuze-well footprint; physical compatibility and field trials pending).
 
-Developed for **Smart India Hackathon (Problem Statement 26098)**, AEGIS-155 bridges the gap between expensive guided projectiles (e.g., M982 Excalibur at ~$70,000/round) and standard unguided high-explosive shells (~$800-$2,000/round). By screwing into the standard fuze well of legacy 155mm projectiles, AEGIS-155 converts dumb shells into precision-guided munitions, reducing Circular Error Probable (CEP50) from **>150-250 meters** down to **<10 meters**.
+Developed for **Smart India Hackathon (Problem Statement 26098)**, AEGIS-155 explores bridging the cost gap between expensive guided projectiles (e.g., M982 Excalibur at ~$70,000-$112,000/round assumption) and unguided HE shells (~$800-$2,000/round assumption). In SIL Monte Carlo simulations, active canard guidance targets reducing Circular Error Probable (CEP50) from **>150-250 meters** (unguided baseline) to **<30 meters** (PS target; typically <10 m in nominal SIL runs, unverified in live fire).
 
 ---
 
@@ -179,18 +179,23 @@ To validate system efficacy, `physics.py` includes a parallelized Monte Carlo di
 
 ---
 
-## Offline-First Tactical Ground Station UI
+## Offline Capability Matrix (Local Backend vs Static-Only vs Online)
 
-The web-based tactical dashboard (`static/index.html`) operates 100% offline without requiring external internet connectivity:
+The tactical dashboard (`static/index.html`) supports local offline execution for core UI/physics assets alongside graceful degradation where external CDNs are required:
 
-| Technology | Purpose |
+| Mode | What Works | What Degrades / Is Unavailable |
+| :--- | :--- | :--- |
+| **Local Backend + Internet** | Full FastAPI + 3-DOF RK4 physics, Monte Carlo, SIL telemetry, Three.js 3D WebGL, Plotly, KaTeX, Cesium ArcGIS imagery, Mermaid diagrams | - |
+| **Local Backend Offline (No Internet)** | Local FastAPI, 3-DOF RK4 physics, Monte Carlo, Three.js 3D WebGL terrain & chase views, Plotly, KaTeX, GSAP, report preview | Cesium switches to local GridImageryProvider; Mermaid CDN falls back to static table |
+| **Static-Only (No Backend)** | After 60s health timeout, banner switches to labeled 100-run static demo fixture (`offline_demo.js`) + client JS simulator | Live API endpoints, DB persistence, and PDF report sections show explicit `UNAVAILABLE` states |
+
+| Local / Bundled Module | Purpose |
 | :--- | :--- |
-| **CesiumJS** | Real-time 3D ballistic trajectory rendering on a digital Earth globe with altitude profiles. |
-| **Three.js** | Interactive 3D mechanical model of the 155mm shell with rotatable canards and wireframe inspection. |
-| **Plotly.js** | High-performance interactive 2D and 3D scatter plots for Monte Carlo impact dispersion analysis. |
-| **KaTeX** | Real-time mathematical equation formatting for ballistics and physics equations. |
-| **GSAP & ScrollTrigger** | Hardware-accelerated UI transitions and tactical panel animations. |
-| **Report Generator** | Client-side export of comprehensive ballistic verification and mission certification reports. |
+| **Three.js (`/vendor/three/`)** | Interactive 3D flight trajectory + cutaway shell model (fully local/offline). |
+| **Plotly.js (`/vendor/plotly/`)** | 2D/3D Monte Carlo dispersion visualization (fully local/offline). |
+| **KaTeX & GSAP (`/vendor/`)** | Math formatting & UI transitions (fully local/offline). |
+| **CesiumJS & Mermaid (CDN)** | Online satellite globe tiles & SVG architecture diagram (graceful offline fallbacks). |
+| **Report Generator** | Client-side SIL engineering verification & SWaP-C estimate report (no regulatory certification claim). |
 
 ---
 
@@ -233,20 +238,23 @@ The gateway module (`hardware_gateway.py`) enables real-time interaction with ph
 
 The repository contains an automated test suite verifying mathematical models, ESAD logic, API schemas, and security guards.
 
-### Running the Test Suite
+### Running Backend & Frontend Test Suites
 ```bash
-# Run all unit and integration tests (in development mode)
+# 1. Standard unit & integration suite (pytest.ini sets addopts = -m "not auth" -> excludes auth-marked tests)
 pytest -v
+
+# 2. Auth-enforced security tests (excluded from default pytest run; requires AUTH_ENABLED=True + DEMO_MODE=true)
+# Windows PowerShell:
+$env:AUTH_ENABLED="True"; $env:DEMO_MODE="true"; $env:DEMO_ADMIN_PASSWORD="admin"; pytest -m auth -v
+# Linux / macOS:
+AUTH_ENABLED=True DEMO_MODE=true DEMO_ADMIN_PASSWORD=admin pytest -m auth -v
+
+# 3. Frontend ES module tests (physics, report fail/snapshot checks, offline fixture consistency)
+cd static && npm test
 ```
 
-### Running Auth-Enforced Security Tests
-```bash
-# Windows PowerShell
-$env:AUTH_ENABLED="True"; $env:DEMO_MODE="true"; pytest -m auth -v
-
-# Linux / macOS
-AUTH_ENABLED=True DEMO_MODE=true pytest -m auth -v
-```
+### Verification Scope Note
+All `SIMULATED` and `DESIGN ESTIMATE` statuses represent Software-in-the-Loop (SIL) or analytical design baselines only (`0/25` requirements physically validated; `0/32` evidence rows physically validated in the shipped DB snapshot). MIL-STD-1316 / STANAG 4187 / STANAG 2921 references describe **target design standards**, not certified compliance.
 
 ### Test Coverage Highlights:
 - `tests/test_physics.py`: Validates 3-DOF trajectory integration, drag tables, and boundary conditions.
@@ -373,7 +381,7 @@ SIH-26098-pgk-artillery/
 │   ├── test_auth_guards.py    # Production safety configuration tests
 │   ├── test_esad.py           # MIL-STD-1316 ESAD logic tests
 │   ├── test_monte_carlo.py    # Statistical dispersion tests
-│   └── test_physics.py        # 6-DOF trajectory & aerodynamics validation
+│   └── test_physics.py        # 3-DOF RK4 trajectory & aerodynamics validation
 ├── tools/                     # Operational developer and test utilities
 │   └── telemetry_simulator.py # Hardware gateway packet generator
 ├── alembic/                   # Database migrations

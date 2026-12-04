@@ -263,5 +263,171 @@ def test_system_design_endpoints_are_synced_to_v230():
     assert "RK4" in reqs["REQ-022"]["description"]
 
 
+def _make_disposable_session(tmp_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import database
+    import models
+    from main import seed_database
+
+    db_file = tmp_path / "disposable_audit.db"
+    eng = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    database.Base.metadata.create_all(bind=eng)
+    LocalSession = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+    db = LocalSession()
+    seed_database(db)
+    return eng, LocalSession, db, models
+
+
+def test_disposable_db_validation_status_and_evidence_denominators(tmp_path):
+    from database import get_db
+    eng, LocalSession, db, models = _make_disposable_session(tmp_path)
+
+    def override_get_db():
+        s = LocalSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        # Verify freshly seeded denominators (#5): 25 linked, 0 validated out of 26 seeded evidence records
+        sum_res = client.get("/api/validation/summary").json()["data"]
+        assert sum_res["total_requirements"] == 25
+        assert sum_res["reqs_with_evidence_link"] == 25
+        assert sum_res["total_evidence_records"] >= 25
+        assert sum_res["validated_evidence_count"] == 0
+        assert sum_res["validated_requirements_count"] == 0
+
+        # Add qualifying hardware evidence to critical REQ-011 and mark PASSED -> stored as VALIDATED (#2)
+        r11 = db.query(models.Requirement).filter(models.Requirement.req_id == "REQ-011").first()
+        db.add(models.RequirementEvidence(
+            requirement=r11, reference_id="HW-SETTER-01", source_type="HARDWARE_MEASURED", evidence_status="VALIDATED"
+        ))
+        db.commit()
+
+        upd = client.put("/api/requirements/REQ-011/status", json={"status": "PASSED"})
+        assert upd.status_code == 200
+        assert upd.json()["new_status"] == "VALIDATED"
+
+        # Also test a requirement holding legacy "PASSED" spelling
+        r16 = db.query(models.Requirement).filter(models.Requirement.req_id == "REQ-016").first()
+        r16.status = "PASSED"
+        db.commit()
+
+        after = client.get("/api/validation/summary").json()["data"]
+        assert after["status_counts"]["VALIDATED"] == 1
+        assert after["status_counts"]["PASSED"] == 1
+        assert after["validated_requirements_count"] == 2
+        assert after["validated_evidence_count"] == 1
+        unmet_ids = {u["req_id"] for u in after["unmet_critical"]}
+        assert "REQ-011" not in unmet_ids
+        assert "REQ-016" not in unmet_ids
+
+        detail_11 = client.get("/api/requirements/REQ-011").json()["data"]
+        assert detail_11["status"] == "VALIDATED"
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        eng.dispose()
+
+
+def test_disposable_db_awaiting_execution_migration(tmp_path):
+    from database import get_db
+    from main import seed_database
+    eng, LocalSession, db, models = _make_disposable_session(tmp_path)
+
+    # Simulate pre-existing legacy DB row that was SIMULATED + AWAITING_EXECUTION, plus a genuine execution row
+    sim1 = db.query(models.TestRun).filter(models.TestRun.test_id == "SIM-001").first()
+    sim1.status = "SIMULATED"
+    db.add(models.TestRun(
+        test_id="GENUINE-SIM-01",
+        date="2026-10-01",
+        objective="Genuine completed run",
+        model_version="2.3.0",
+        software_version="2.3.0",
+        hardware_version="SIMULATED",
+        config="Standard",
+        expected="CEP50 < 30m",
+        observed="CEP50=4.2m across 100 runs",
+        status="SIMULATED",
+        source_type="SIMULATION",
+    ))
+    db.commit()
+
+    # Re-running seed_database must fix SIM-001 -> PENDING while keeping GENUINE-SIM-01 -> SIMULATED (#4)
+    seed_database(db)
+
+    def override_get_db():
+        s = LocalSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        res = client.get("/api/test-runs")
+        assert res.status_code == 200
+        payload = res.json()
+        rows = {r["id"]: r for r in payload["data"]}
+        assert rows["SIM-001"]["status"] == "PENDING"
+        assert rows["SIM-002"]["status"] == "PENDING"
+        assert rows["GENUINE-SIM-01"]["status"] == "SIMULATED"
+        assert payload["counts"]["executed_simulations"] == 2  # GENUINE-SIM-01 + HW-001 (which has observed='Demonstrated at 92Hz avg')
+        assert payload["counts"]["pending_or_awaiting"] == 9   # SIM-001..007 + HW-002 + HW-003
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        eng.dispose()
+
+
+def test_disposable_db_test_run_id_collisions_and_update(tmp_path):
+    from database import get_db
+    eng, LocalSession, db, _ = _make_disposable_session(tmp_path)
+
+    def override_get_db():
+        s = LocalSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        body = {
+            "objective": "Rapid repeat run",
+            "status": "PASS",
+            "model_version": "2.3.0",
+            "software_version": "2.3.0",
+            "hardware_version": "Inert",
+            "config": "Bench",
+            "expected": "OK",
+            "observed": "OK",
+            "source_type": "MANUAL",
+        }
+        r1 = client.post("/api/test-runs", json=body)
+        r2 = client.post("/api/test-runs", json=body)
+        assert r1.status_code == 200 and r2.status_code == 200
+        id1, id2 = r1.json()["test_id"], r2.json()["test_id"]
+        assert id1 != id2
+        assert r1.json()["action"] == "created" and r2.json()["action"] == "created"
+
+        upd = client.post("/api/test-runs", json={**body, "test_id": id1, "observed": "UPDATED_OBSERVATION"})
+        assert upd.status_code == 200
+        assert upd.json()["test_id"] == id1
+        assert upd.json()["action"] == "updated"
+
+        rows = {r["id"]: r for r in client.get("/api/test-runs").json()["data"]}
+        assert rows[id1]["observed"] == "UPDATED_OBSERVATION"
+        assert id2 in rows
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        eng.dispose()
+
+
+
 
 

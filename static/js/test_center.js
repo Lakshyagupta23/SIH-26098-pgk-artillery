@@ -39,6 +39,10 @@ export async function renderTestCenter() {
         if (!response.ok) throw new Error('Network response was not ok');
         const json = await response.json();
         testRuns = json.data || [];
+        const badge = document.getElementById('test-center-counts-badge');
+        if (badge && json.counts) {
+            badge.textContent = `Executed: ${json.counts.executed_total} (${json.counts.executed_simulations} sim) | Planned / Awaiting: ${json.counts.pending_or_awaiting}`;
+        }
     } catch (error) {
         console.error('Error fetching test runs:', error);
         tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--tactical-red); padding: 1rem;">Error loading test runs from database.</td></tr>';

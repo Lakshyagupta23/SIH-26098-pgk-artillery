@@ -197,43 +197,43 @@ def seed_database(db: Session):
                 "test_id": "SIM-001", "date": "2026-09-20", "objective": "Baseline CEP — Ideal Conditions (No wind, No uncertainty)",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "ISA Std, 0 Wind, 0.0 MV unc, 15km, 45°", "expected": "CEP50 < 10m", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Ideal conditions simulation. No external disturbances.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Ideal conditions simulation. No external disturbances.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-002", "date": "2026-09-20", "objective": "Operational CEP — Standard Met Conditions (Wind + uncertainty active)",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "5m/s wind, σ_angle=0.1°, σ_mv=2m/s, σ_gnss=4m, 15km", "expected": "CEP50 < 30m", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Primary CEP simulation run for REQ-024.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Primary CEP simulation run for REQ-024.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-003", "date": "2026-09-21", "objective": "GNSS-Denied Navigation — INS Dead-Reckoning Mode",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "Navigation=DENIED, INS drift=0.05m/s, 15km", "expected": "CEP50 < 80m (graceful degradation)", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Demonstrates graceful degradation to INS-only mode under GPS jamming.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Demonstrates graceful degradation to INS-only mode under GPS jamming.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-004", "date": "2026-09-21", "objective": "Fuze Mode Simulation — Proximity (AIRBURST)",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "PROXIMITY mode, HoB=12m, 15km", "expected": "Detonation 10-15m above ground", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] FMCW radar proximity fuze simulation (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] FMCW radar proximity fuze simulation (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-005", "date": "2026-09-21", "objective": "Fuze Mode Simulation — Time (DELAY)",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "TIME mode, PFT=47.2s, 15km", "expected": "Detonation at T=47.2s ± 10ms", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Programmed Flight Time fuze event simulated (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Programmed Flight Time fuze event simulated (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-006", "date": "2026-09-21", "objective": "Coriolis Effect Simulation — 15km at 21.5°N latitude",
                 "model_version": version.PHYSICS_VERSION, "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "Lat=21.5°N, Az=45°, 15km, No wind", "expected": "Measurable Z-deflection due to Coriolis", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Coriolis acceleration applied correctly via 3D cross-product.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Coriolis acceleration applied correctly via 3D cross-product.", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "SIM-007", "date": "2026-09-22", "objective": "ESAD State Machine — Setback→Spin→Armed Sequence",
                 "model_version": "N/A", "software_version": version.SYSTEM_VERSION, "hardware_version": "SIMULATED",
                 "config": "ESAD software sim, g_axial=18450g, spin=260Hz", "expected": "ARMED after 1.5s spin confirmation", "observed": "AWAITING_EXECUTION",
-                "status": "SIMULATED", "notes": "[DEMO SEED] Full ESAD arming sequence simulated in software (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
+                "status": "PENDING", "notes": "[DEMO SEED] Full ESAD arming sequence simulated in software (SIL).", "source_type": "SIMULATION", "evidence": "Requires active simulation run"
             },
             {
                 "test_id": "HW-001", "date": "2026-09-22", "objective": "Benchtop IMU Telemetry Pipeline — MCU→Gateway→Dashboard",
@@ -257,6 +257,16 @@ def seed_database(db: Session):
         for t_data in tests:
             db.add(models.TestRun(**t_data))
         db.commit()
+    else:
+        # Preserve genuine execution records, but re-classify legacy unexecuted placeholders honestly
+        awaiting_rows = db.query(models.TestRun).filter(
+            models.TestRun.status == "SIMULATED",
+            models.TestRun.observed == "AWAITING_EXECUTION"
+        ).all()
+        if awaiting_rows:
+            for row in awaiting_rows:
+                row.status = "PENDING"
+            db.commit()
 
     # Seed Requirements
     if db.query(models.Requirement).first() is None:
