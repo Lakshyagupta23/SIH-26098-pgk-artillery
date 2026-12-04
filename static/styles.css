@@ -1934,3 +1934,173 @@ canvas {
     background: rgba(255, 255, 255, 0.03);
 }
 
+/* =========================================================
+   SIMULATOR ACCORDIONS, SVG BUTTONS & TELEMETRY SPARKLINES
+   ========================================================= */
+.sim-accordion {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: rgba(8, 12, 22, 0.55);
+    margin-top: 0.5rem;
+    overflow: hidden;
+}
+
+.sim-accordion summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 0.48rem 0.65rem;
+    font-family: var(--font-data);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--op-cyan);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+}
+
+.sim-accordion summary::-webkit-details-marker {
+    display: none;
+}
+
+.sim-accordion summary::after {
+    content: "+";
+    font-size: 0.85rem;
+    color: var(--text-dim);
+}
+
+.sim-accordion[open] summary::after {
+    content: "-";
+    color: var(--op-cyan);
+}
+
+.sim-accordion[open] summary {
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.sim-accordion-body {
+    padding: 0.55rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.btn-program-fuze {
+    margin-top: 0.5rem;
+    width: 100%;
+    border-color: var(--op-amber);
+    color: var(--op-amber);
+}
+
+.btn-csv-export {
+    border-color: var(--op-cyan);
+    color: var(--op-cyan);
+}
+
+.btn-dual-fire {
+    margin-top: 0.5rem;
+    width: 100%;
+    border-color: var(--op-amber);
+    color: var(--op-amber);
+    font-size: 0.72rem;
+}
+
+.btn-cesium-toggle {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.7rem;
+    border-color: var(--op-green);
+    color: var(--op-green);
+    background: rgba(16, 185, 129, 0.08);
+}
+
+.btn-cesium-preset {
+    padding: 0.25rem 0.48rem;
+    font-size: 0.65rem;
+}
+
+.btn-cesium-preset-cyan {
+    border-color: var(--op-cyan);
+    color: var(--op-cyan);
+    background: rgba(6, 182, 212, 0.08);
+}
+
+.btn-cesium-preset-red {
+    border-color: var(--op-red);
+    color: var(--op-red);
+}
+
+.btn-sim-mode {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.7rem;
+    border-color: var(--op-cyan);
+    color: var(--op-cyan);
+}
+
+.sim-action-row {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+.sim-action-flex {
+    flex: 1;
+}
+
+.telemetry-sparkline-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.telemetry-sparkline-card {
+    background: rgba(8, 12, 22, 0.85);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.telemetry-sparkline-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-data);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.telemetry-sparkline-canvas {
+    width: 100%;
+    height: 110px;
+    display: block;
+    background: #04070e;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 4px;
+}
+
+.cesium-offline-pill {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 20;
+    padding: 0.32rem 0.65rem;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    color: #fbbf24;
+    font-family: var(--font-data);
+    font-size: 0.7rem;
+    pointer-events: none;
+}
+
+@media (max-width: 900px) {
+    .telemetry-sparkline-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+

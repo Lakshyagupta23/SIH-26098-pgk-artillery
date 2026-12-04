@@ -20,8 +20,11 @@ class AegisCesiumGlobe {
 
         this.pathEntity1 = null;
         this.pathEntity2 = null;
+        this.wallEntity1 = null;
+        this.wallEntity2 = null;
         this.shellEntity1 = null;
         this.shellEntity2 = null;
+        this.usingOfflineGrid = false;
     }
 
     setSector(envType) {
@@ -142,6 +145,7 @@ class AegisCesiumGlobe {
         
         if (!hasToken && !baseLayer) {
             // Offline -> use Grid
+            this.usingOfflineGrid = true;
             const provider = new Cesium.GridImageryProvider({
                 cells: 8,
                 color: new Cesium.Color(0.0, 0.9, 1.0, 0.1),
@@ -239,6 +243,15 @@ class AegisCesiumGlobe {
         // Build markers
         this.buildMarkers();
         this.buildShellEntities();
+        if (this.usingOfflineGrid) {
+            const containerEl = document.getElementById(this.containerId);
+            if (containerEl && !containerEl.querySelector('.cesium-offline-pill')) {
+                const pill = document.createElement('div');
+                pill.className = 'cesium-offline-pill';
+                pill.textContent = 'OFFLINE TERRAIN GRID - NO NETWORK SATELLITE TILES';
+                containerEl.appendChild(pill);
+            }
+        }
         this.isInitialized = true;
 
     }
@@ -337,18 +350,36 @@ class AegisCesiumGlobe {
 
         const e = isGuided ? this.pathEntity2 : this.pathEntity1;
         if (e) this.viewer.entities.remove(e);
+        const wEnt = isGuided ? this.wallEntity2 : this.wallEntity1;
+        if (wEnt) this.viewer.entities.remove(wEnt);
         
+        const arcColor = Cesium.Color.fromCssColorString(isGuided ? '#00e5ff' : '#ff5a00');
         const pathEntity = this.viewer.entities.add({
             polyline: {
                 positions: pathPositions,
                 width: isGuided ? 4 : 2.5,
                 material: new Cesium.PolylineGlowMaterialProperty({
                     glowPower: isGuided ? 0.25 : 0.15,
-                    color: Cesium.Color.fromCssColorString(isGuided ? '#00e5ff' : '#ff5a00').withAlpha(isGuided ? 0.92 : 0.78)
+                    color: arcColor.withAlpha(isGuided ? 0.92 : 0.78)
                 }),
                 clampToGround: false
             }
         });
+
+        let wallEntity = null;
+        if (pathPositions.length >= 2) {
+            const minHeights = coords.map(() => this.originAlt);
+            const maxHeights = coords.map(pt => this.originAlt + Math.max(0, pt[1]));
+            wallEntity = this.viewer.entities.add({
+                wall: {
+                    positions: pathPositions,
+                    minimumHeights: minHeights,
+                    maximumHeights: maxHeights,
+                    material: arcColor.withAlpha(isGuided ? 0.14 : 0.08),
+                    outline: false
+                }
+            });
+        }
 
         // Update animated 3D shell marker at the leading point of the trajectory
         const lastPt = coords[coords.length - 1];
@@ -362,8 +393,13 @@ class AegisCesiumGlobe {
             );
         }
 
-        if (isGuided) this.pathEntity2 = pathEntity;
-        else this.pathEntity1 = pathEntity;
+        if (isGuided) {
+            this.pathEntity2 = pathEntity;
+            this.wallEntity2 = wallEntity;
+        } else {
+            this.pathEntity1 = pathEntity;
+            this.wallEntity1 = wallEntity;
+        }
     }
 
     setTarget(distanceM, altM = 0) {
@@ -402,10 +438,14 @@ class AegisCesiumGlobe {
     reset() {
         if (this.pathEntity1) this.viewer.entities.remove(this.pathEntity1);
         if (this.pathEntity2) this.viewer.entities.remove(this.pathEntity2);
+        if (this.wallEntity1) this.viewer.entities.remove(this.wallEntity1);
+        if (this.wallEntity2) this.viewer.entities.remove(this.wallEntity2);
         if (this.shellEntity1) this.shellEntity1.show = false;
         if (this.shellEntity2) this.shellEntity2.show = false;
         this.pathEntity1 = null;
         this.pathEntity2 = null;
+        this.wallEntity1 = null;
+        this.wallEntity2 = null;
     }
 }
 
