@@ -386,7 +386,6 @@ SIH-26098-pgk-artillery/
 │   └── telemetry_simulator.py # Hardware gateway packet generator
 ├── alembic/                   # Database migrations
 ├── database.py                # SQLAlchemy engine and session management
-├── design.md                  # UI/UX engineering design specification
 ├── esad.py                    # MIL-STD-1316 ESAD state machine implementation
 ├── hardware_gateway.py        # Telemetry receiver and fault injection
 ├── main.py                    # Application entrypoint and lifecycle orchestration
